@@ -317,6 +317,12 @@
         <button onclick="APP.admin.salvarCusto()" style="width:40%">Salvar</button>
       </div>
     </div>
+
+    <div class="tab" id="tab-intel">
+      <h2>🧠 Inteligência</h2>
+      <p style="font-size:0.7rem; color:#94a3b8;">Área em desenvolvimento. Indicadores e análises dos dados do bolão.</p>
+      <div id="intelConteudo">Carregando...</div>
+    </div>
     
     <div class="card" style="border-color: #f59e0b;">
       <h2>🔐 Área Segura</h2>
@@ -375,6 +381,7 @@
     <button data-tab="part" onclick="APP.admin.mudarTab('part', this)">👥<br>Pessoas</button>
     <button data-tab="conf" onclick="APP.admin.mudarTab('conf', this)">🏆<br>Conferir</button>
     <button data-tab="fin" onclick="APP.admin.mudarTab('fin', this)">💵<br>Caixa</button>
+    <button data-tab="intel" onclick="APP.admin.mudarTab('intel', this)">🧠<br>Inteligência</button>
   </div>
 </div>
 
@@ -434,7 +441,7 @@
     descricao: '(3 jogos de R$ 6,00 + R$ 2,00 de taxa de administração)', grupo: '', pixChave: '', pixNome: '', pixCidade: '', centavos: false };
   const GRUPO_ANTIGO = 'https://chat.whatsapp.com/GGkJKg4cr9w37ltOiF7UbK';
   const padraoDe = (id) => ({ ...PADRAO, ...(id === 'principal' ? { grupo: GRUPO_ANTIGO } : { descricao: '', sub: '' }) });
-  let BID = new URLSearchParams(location.search).get('b') || 'principal';
+  let BID = resolverBid(new URLSearchParams(location.search).get('b') || 'principal', AMBIENTE, DEMO);
   if (!/^[\w-]{1,40}$/.test(BID)) BID = 'principal';
   let CFG = padraoDe(BID);
   let BOLOES = {};
@@ -2266,6 +2273,37 @@
         reader.readAsText(file);
       },
 
+      renderizarInteligencia: function() {
+        if (!isAdmin) return;
+        const el = document.getElementById('intelConteudo');
+        if (!el) return;
+        const cota = CFG.valorCota, esc = APP.utils.esc, brl = APP.utils.brl;
+        const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
+        const tot = parts.length;
+        const arr = parts.reduce((s, p) => s + p.pago, 0);
+        const falta = tot * cota - arr;
+        const custo = Number(estado.custoJogos) || 0;
+        const saldo = arr - custo;
+        const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+
+        let html = '<div class="card"><h3>Visão Geral</h3>';
+        html += '<p>Participantes: ' + tot + '</p>';
+        html += '<p>Total arrecadado: ' + brl(arr) + '</p>';
+        html += '<p>Total pendente: ' + brl(falta > 0 ? falta : 0) + '</p>';
+        html += '<p>Saldo: ' + brl(saldo) + ' <span class="' + (saldo < 0 ? 'neg' : 'pos') + '"></span></p>';
+        html += '</div>';
+
+        html += '<div class="card"><h3>Alertas</h3>';
+        const dup = this.duplicados();
+        const nDup = Object.keys(dup).length;
+        html += nDup ? '<p><span style="color:#fbbf24;">⚠️ ' + nDup + ' cadastros com nome repetido</span></p>' : '';
+        const devedores = parts.filter(p => cota - p.pago > 0).sort(porNome);
+        html += devedores.length ? '<p>Participantes devendo: ' + devedores.length + '</p>' : '';
+        html += '</div>';
+
+        el.innerHTML = html;
+      },
+
       renderizar: function() {
         if (!isAdmin) return;
         this.renderizarRegistro();
@@ -2293,6 +2331,9 @@
         const dup = this.duplicados();
         const nDup = Object.keys(dup).length, nIguais = Object.values(dup).filter(d => d.igual).length;
         document.getElementById('alertaDup').innerHTML = nDup ? `<div class="msg" style="color:#fbbf24;">⚠️ ${nDup} cadastros com nome repetido${nIguais ? ` (${nIguais} com jogos idênticos)` : ''} <button class="sm" onclick="APP.admin.verDuplicados()">Ver</button></div>` : '';
+
+        // Renderiza conteúdo da área Inteligência
+        this.renderizarInteligencia();
 
         const devedores = parts.filter(p => cota - p.pago > 0).sort(porNome);
         const nDev = LIM.dev || 10;
