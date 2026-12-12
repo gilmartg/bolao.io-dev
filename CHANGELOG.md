@@ -2,6 +2,46 @@
 
 Todas as versões publicadas devem ter uma tag `vX.Y.Z` e uma entrada aqui.
 
+## [1.5.3-dev] - 2026-12-09
+
+### Atenção
+
+- Ao levar mudanças à produção, `AMBIENTE` deve ser `'prod'`. Manter `AMBIENTE = 'dev'` em ambiente de produção causará bloqueio de funcionalidades.
+
+### Alterado
+
+- Na revisão do cadastro, **Confirmar e gerar PIX** passa a ser o botão principal, com a quantidade de pessoas e o total no rótulo; **Cadastrar outra pessoa** vira o botão secundário abaixo.
+- O rótulo mostra **Confirmar cadastro** (e **Ver pagamento** na barra do lote) quando não há PIX disponível para o total, por exemplo lote com mais de uma pessoa sem chave Pix configurada.
+- O total previsto considera os centavos de identificação já atribuídos ao lote.
+- Constante `AMBIENTE = 'dev'` e função pura `resolverBid(param, ambiente, demo)`: em dev não-demo, padrão é bolão `dev` e `?b=principal` vira `dev`.
+- `trocarBolao('principal')` ignorado em dev; seletor do admin não lista o principal em dev.
+- Faixa laranja fixa "AMBIENTE DE DESENVOLVIMENTO" (fora do demo) e prefixo `[DEV]` no `document.title`.
+- `CONFIG.versao = "1.5.3-dev"`; testes aceitam `/^1\.5\.\d+(-dev)?$/` em vez de `'1.5.2'`.
+
+## [1.5.3-dev] - 2026-12-09
+
+### Atenção
+
+- Ao levar mudanças à produção, `AMBIENTE` deve ser `'prod'`. Manter `AMBIENTE = 'dev'` em ambiente de produção causará bloqueio de funcionalidades.
+
+### Alterado
+
+- Na revisão do cadastro, **Confirmar e gerar PIX** passa a ser o botão principal, com a quantidade de pessoas e o total no rótulo; **Cadastrar outra pessoa** vira o botão secundário abaixo.
+- O rótulo mostra **Confirmar cadastro** (e **Ver pagamento** na barra do lote) quando não há PIX disponível para o total, por exemplo lote com mais de uma pessoa sem chave Pix configurada.
+- O total previsto considera os centavos de identificação já atribuídos ao lote.
+- Constante `AMBIENTE = 'dev'` e função pura `resolverBid(param, ambiente, demo)`: em dev não-demo, padrão é bolão `dev` e `?b=principal` vira `dev`.
+- `trocarBolao('principal')` ignorado em dev; seletor do admin não lista o principal em dev.
+- Faixa laranja fixa "AMBIENTE DE DESENVOLVIMENTO" (fora do demo) e prefixo `[DEV]` no `document.title`.
+- `CONFIG.versao = "1.5.3-dev"`; testes aceitam `/^1\.5\.\d+(-dev)?$/` em vez de `'1.5.2'`.
+
+### Propostas (regras do Firebase)
+
+As seguintes regras foram propostas no problema #6, para testar no simulador do Firebase Console:
+
+- **Criação pública de `participantes` e `consulta`**: bloquear campos não previstos (`$other: false`), limitar o tamanho de cada jogo (cada item de `jogos` string de até ~40 caracteres) e validar `codigo`, `lote` e `loteCent`;
+- **Em `boloes/$b`**: só aceitar criação pública se `boloes/$b/config` já existir;
+- Documentação: testar no simulador do Firebase Console (`https://console.firebase.google.com/`) na seção "Rules" - simular cadastros públicos e verificar se as restrições são aplicadas; **não** publicar regras antes de testado.
+
 ## [1.5.2] - 2026-12-09
 
 ### Alterado

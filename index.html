@@ -20,7 +20,10 @@
   
   .public-header { text-align: center; margin-bottom: 20px; margin-top: 10px; }
   .public-header h1 { font-size: 1.8rem; color: var(--accent); text-shadow: 2px 2px 4px rgba(0,0,0,0.5); margin-bottom: 5px; }
+  .aviso-dev { background: #fbbf24; color: #000; border-radius: 8px; padding: 8px 12px; margin: 10px auto; max-width: 450px; text-align: center; font-size: 0.9rem; font-weight: bold; display: block; }
   .public-header p { font-size: 1.1rem; font-weight: bold; }
+  <!-- Bolão em modo desenvolvimento -->
+  <div id="avisoDesenv" class="aviso-dev" style="display:none;">🧪 AMBIENTE DE DESENVOLVIMENTO</div>
   .card-pub { background: var(--card-bg); color: var(--text-dark); border-radius: 16px; padding: 20px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3); max-width: 450px; margin: 0 auto; }
   .card-pub h2 { font-size: 1.3rem; color: var(--bg-public); text-align: center; margin-bottom: 15px; }
   .card-pub label { font-weight: bold; font-size: 1.1rem; color: var(--text-dark); display: block; margin-bottom: 8px; }
@@ -296,6 +299,10 @@
         <div><label>Chave Pix (opcional)</label><input id="cPixChave" maxlength="80"></div>
         <div><label>Nome no Pix</label><input id="cPixNome" maxlength="25"></div>
       </div>
+      <div class="cfg-grid">
+        <div><label>Tópico ntfy (opcional)</label><input id="cNtfyTopic" maxlength="40" placeholder="Deixe em branco para desabilitar"></div>
+        <small style="font-size:0.65rem; color:#94a3b8;">Tópico do nfy.sh para notificações de novos cadastros. Só envia se admin estiver logado e o tópico estiver preenchido.</small>
+      </div>
       <label style="font-size:.75rem;color:#94a3b8;">Cidade no Pix</label><input id="cPixCidade" maxlength="15">
       <label style="font-size:.78rem;color:#cbd5e1;display:flex;align-items:center;gap:6px;margin:4px 0 8px;"><input type="checkbox" id="cCentavos" style="width:auto;margin:0;"> Somar centavos de identificação ao PIX (R$ 0,01 a 0,99 por lote; exige chave Pix acima)</label>
       <div class="row"><button onclick="APP.admin.salvarConfig()">💾 Salvar</button><button class="sec" onclick="APP.admin.copiarLink()">🔗 Copiar link público</button></div>
@@ -382,6 +389,8 @@
   const { initializeApp, getDatabase, ref, onValue, set, update, push, get, getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } = FB;
   import qrcode from "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm";
 
+  const AMBIENTE = 'dev';
+
   const CONFIG = {
     firebase: {
       apiKey: "AIzaSyBd6HByBm8ZS8o9t_IrzFV_eSWWqLKPOqY",
@@ -394,7 +403,8 @@
     },
     pixCopiaCola: "00020126360014br.gov.bcb.pix0114+5511953326997520400005303986540520.005802BR5921GILMAR TORQUATO GOMES6009Sao Paulo62210517daqr735456801956963042671",
     valorCota: 20.00,
-    versao: "1.5.2"
+    versao: "1.5.3-dev",
+    ntfyTopic: ''  // tópico do nfy.sh (preenchido pelo admin); vazio = desabilitado
   };
 
   // UID do administrador no Firebase Authentication. Não é segredo; a barreira real são as regras do Firebase.
@@ -524,6 +534,17 @@
     usados.add(novo);
     return { codigo: novo, novo: true };
   };
+
+  // Resolve o bolão dependendo do ambiente (dev/prod/demo)
+  function resolverBid(param, ambiente, demo) {
+    if (demo) return param;
+    if (ambiente === 'dev') {
+      // Em ambiente dev, sempre usa o bolão 'dev' a menos que seja demo
+      return 'dev';
+    }
+    // Em produção, mantém o comportamento original (param)
+    return param;
+  }
 
   // Link público da consulta: ?b=<bolão>&c=<código> (o principal dispensa b).
   const linkConsulta = (base, bid, codigo) => {
@@ -1001,16 +1022,21 @@
 
       notificar: async function(nome, qtd) {
         try {
-          await fetch('https://ntfy.sh/teste-bolao-atual', {
+          if (!CONFIG.ntfyTopic) return; // tópico não configurado
+          const title = 'Novo cadastro no bolão';
+          const tags = 'tada';
+          const click = 'https://gilmartg.github.io/bolao.io/';
+          const body = `${nome} fez ${qtd} jogo(s) · ${APP.utils.brl(CFG.valorCota)}`;
+          await fetch(`https://ntfy.sh/${CONFIG.ntfyTopic}`, {
             method: 'POST',
             keepalive: true,
             headers: {
-              'Title': 'Novo cadastro no bolão',
+              'Title': title,
               'Priority': '4',
-              'Tags': 'tada',
-              'Click': 'https://gilmartg.github.io/bolao.io/'
+              'Tags': tags,
+              'Click': click
             },
-            body: `${nome} fez ${qtd} jogo(s) · ${APP.utils.brl(CFG.valorCota)}`
+            body: body
           });
         } catch (e) { console.error("ntfy error:", e); }
       },
@@ -2045,6 +2071,7 @@
       },
 
       trocarBolao: function(id) {
+        if (AMBIENTE === 'dev' && id === 'principal') return;
         if (id === BID) return;
         BID = id;
         const q = new URLSearchParams();
@@ -2084,7 +2111,8 @@
         const v = id => document.getElementById(id).value.trim();
         const cfg = { nome: v('cNome'), sub: v('cSub'), valorCota: APP.utils.parseMoedaBR(v('cCota')), jogos: parseInt(v('cJogos'), 10),
           dezenas: parseInt(v('cDezenas'), 10), max: parseInt(v('cMax'), 10), descricao: v('cDesc'), grupo: v('cGrupo'),
-          pixChave: v('cPixChave'), pixNome: v('cPixNome'), pixCidade: v('cPixCidade'), centavos: document.getElementById('cCentavos').checked };
+          pixChave: v('cPixChave'), pixNome: v('cPixNome'), pixCidade: v('cPixCidade'), centavos: document.getElementById('cCentavos').checked,
+          ntfyTopic: v('cNtfyTopic') };
         if (!cfg.nome) return alert('Informe o nome do bolão.');
         if (!(cfg.valorCota > 0)) return alert('Valor da cota inválido.');
         if (!(cfg.jogos >= 1 && cfg.jogos <= 20)) return alert('Jogos por pessoa: de 1 a 20.');
@@ -2317,7 +2345,11 @@
   let estruturaPub = '';
   APP.aplicarConfig = function() {
     const $ = id => document.getElementById(id);
-    document.title = CFG.nome + (CFG.sub ? ' - ' + CFG.sub : '');
+    let title = CFG.nome + (CFG.sub ? ' - ' + CFG.sub : '');
+    if (AMBIENTE === 'dev' && !DEMO) title = '[DEV] ' + title;
+    document.title = title;
+    const aviso = document.getElementById('avisoDesenv');
+    if (aviso) aviso.style.display = (AMBIENTE === 'dev' && !DEMO) ? 'block' : 'none';
     const va = $('versaoApp'); if (va) va.textContent = CONFIG.versao;
     const vadm = $('versaoAdmin'); if (vadm) vadm.textContent = CONFIG.versao;
     $('pubTitulo').textContent = '🍀 ' + CFG.nome;

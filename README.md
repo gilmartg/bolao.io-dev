@@ -5,7 +5,8 @@ Página única (HTML/CSS/JS) para cadastro de jogos do bolão, pagamento via PIX
 ## Estado atual da produção
 
 - O GitHub Pages publica a branch **`master`** (modo "Deploy from a branch").
-- A produção atual é a **`v1.4.0`**.
+- A produção atual é a **`v1.5.2`** (branch `master` do repositório `gilmartg/bolao.io`).
+- A cópia de desenvolvimento está em `gilmartg/bolao.io-dev` (branch `master`, v1.5.3-dev).
 - O workflow por tag continua pronto em `.github/workflows/deploy.yml`; ele só passa a publicar quando o Pages for migrado para **GitHub Actions**.
 - O snapshot anterior ao processo de versionamento está na tag **`producao-2026-12-05`**.
 - Enquanto o Pages estiver na `master`, todo push na `master` vai ao ar.
@@ -116,36 +117,52 @@ Com as regras publicadas:
 
 Fluxo recomendado:
 
-1. Desenvolva em uma branch curta (`feat/...`) e abra PR para `master`.
+1. Desenvolva em uma branch curta (`feat/...`) e abra PR para `master` do `bolao.io-dev`.
 2. Atualize `CONFIG.versao` no `index.html` e o `CHANGELOG.md`.
-3. Faça merge na `master`.
+3. Faça merge na `master` do `bolao.io-dev`.
 4. Crie uma tag anotada e envie:
 
 ```bash
-git tag -a v1.4.0 -m "Bolão v1.4.0"
+git tag -a v1.5.3-dev -m "Bolão v1.5.3-dev (dev)"
 git push origin master
-git push origin v1.4.0
+git push origin v1.5.3-dev
 ```
 
-5. A tag dispara o workflow e publica o site (é necessário configurar o Pages para **GitHub Actions**).
+5. A tag dispara o deploy no Cloudflare Pages (integração Git, sem segredos no repositório). A produção no GitHub Pages continua inalterada.
 6. Confira a versão no rodapé da página e no painel admin.
+
+### Deploy no Cloudflare Pages (ambiente de desenvolvimento)
+
+- O `bolao.io-dev` tem uma URL própria de teste (`https://<projeto>.pages.dev`), com URL de prévia por branch/PR, sem tocar no GitHub Pages da produção.
+- Script: `scripts/build-site.mjs` (Node, sem dependências) que cria a pasta `_site/` copiando só `index.html`, `QRCODE_Mercado Pago.jpg` e `demo-firebase.js`.
+- Configuração: projeto ligado ao repositório `gilmartg/bolao.io-dev`, branch de produção = `master`, Build command = `node scripts/build-site.mjs`, Build output directory = `_site`.
+- Headers: `_site/_headers` com `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- Prefira a integração Git do Cloudflare (o Cloudflare faz o build a cada push, sem segredos no repositório). Só use GitHub Actions com `wrangler pages deploy _site` se a integração Git não for possível; nesse caso o token (`CLOUDFLARE_API_TOKEN`) e o `CLOUDFLARE_ACCOUNT_ID` ficam em **GitHub Secrets**, nunca no código, e o workflow roda só em PRs e na `master` do `bolao.io-dev` (nunca por tag `v*`, para não conflitar com o `deploy.yml` herdado da produção).
+- **Firebase Console → Authentication → Settings → Authorized domains:** adicionar o domínio `*.pages.dev` do projeto (e, se houver, o domínio das prévias). **Sem isso o login do admin falha** na URL do Cloudflare.
+- Se a chave de API do Firebase tiver restrição por referenciador HTTP, incluir o domínio do Cloudflare.
 
 ### Ativar o deploy por tag
 
 No GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
-Depois disso, a `master` deixa de publicar diretamente. Mantenha a branch congelada como referência de rollback.
+Depois disso, a `master` do `bolao.io-dev` deixa de publicar diretamente (o deploy passa pelo Cloudflare). Mantenha a branch congelada como referência de rollback.
 
 ### Rollback
 
-- **Código (versões novas):** Actions → workflow da tag anterior → **Re-run all jobs**. A tag é imutável e o deploy usa exatamente aquele commit.
-- **Código (volta para a produção antiga):** Actions → **Deploy produção (tag)** → **Run workflow** → informe `producao-2026-12-05`. Esse deploy manual funciona mesmo que o commit antigo não tenha o workflow.
-- **Código (enquanto o Pages estiver no modo branch `master`):** faça um novo commit revertendo a versão anterior e envie para a `master`; ou, se preferir, publique a tag anterior pelo workflow manual (depois de migrar para Actions).
+- **Código (versões novas):** Cloudflare Pages → History → Deploy do commit anterior. A tag é imutável e o deploy usa exatamente aquele commit.
+- **Código (volta para a produção antiga):** GitHub Actions → workflow da tag anterior → **Re-run all jobs**. A tag é imutável e o deploy usa exatamente aquele commit.
+- **Código (enquanto o Pages do dev estiver ativo):** faça um novo commit revertendo a versão anterior e envie para a `master` do `bolao.io-dev`; ou publique a tag anterior pelo workflow manual (depois de migrar para Actions).
 - **Dados:** use o backup JSON exportado antes da release. O backup não volta sozinho com o código.
 
 Não use force-push em `master` nem mova tags. O rollback é um novo deploy do mesmo commit antigo.
 
-Nunca mova nem apague tags de release. Se precisar de uma correção, crie uma nova versão (`v1.4.1`).
+Nunca mova nem apague tags de release. Se precisar de uma correção, crie uma nova versão (`v1.5.3-dev`).
+
+## Backup e restauração
+
+- Painel admin → **Exportar Backup**. O arquivo inclui participantes, caixa, custo, registro, config, `consulta` e `resultado`.
+- A restauração preserva o `config` atual quando o backup é antigo e não o contém; preserva `registro` quando ausente; pede `CONFIRMAR` e baixa backup automático.
+- Faça backup antes de cada release e guarde fora do repositório. **Nunca commite backups**: eles contêm nomes e dados de pagamento.
 
 ## Backup e restauração
 
