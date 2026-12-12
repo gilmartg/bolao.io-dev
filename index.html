@@ -2304,6 +2304,269 @@
         el.innerHTML = html;
       },
 
+      // ============================
+      // MOTOR DE AUTOMACOES
+      // ============================
+
+      executarAutomacao: function(nome) {
+        const automacoes = this.obterAutomacoes();
+        const automacao = automacoes.find(a => a.nome === nome);
+        if (!automacao) return;
+
+        const podeExecutar = automacao.condicao();
+        if (!podeExecutar) return;
+
+        const resultado = automacao.acao();
+        this.registrarResultadoAutomacao(nome, resultado);
+        return resultado;
+      },
+
+      obterAutomacoes: function() {
+        return [
+          // Automacao: Verificar jogos duplicados
+          {
+            nome: 'verificarDuplicados',
+            descricao: 'Identificar jogos idênticos entre participantes',
+            categoria: 'jogos',
+            condicao: () => isAdmin && Object.keys(this.duplicados()).length > 0,
+            acao: () => {
+              const dup = this.duplicados();
+              const nDup = Object.keys(dup).length;
+              return {
+                tipo: 'alerta',
+                mensagem: nDup + ' cadastros com nome repetido',
+                gravidade: nDup > 3 ? 'alta' : 'media',
+                icone: '⚠️'
+              };
+            }
+          },
+          // Automacao: Verificar participantes devedores
+          {
+            nome: 'verificarDevedores',
+            descricao: 'Identificar participantes com pagamentos pendentes',
+            categoria: 'financeiro',
+            condicao: () => isAdmin,
+            acao: () => {
+              const cota = CFG.valorCota;
+              const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
+              const devedores = parts.filter(p => cota - p.pago > 0).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+              return {
+                tipo: 'alerta',
+                mensagem: devedores.length + ' participantes com valores em aberto',
+                gravidade: devedores.length > 5 ? 'alta' : 'media',
+                icone: '💳'
+              };
+            }
+          },
+          // Automacao: Verificar consistencia de dados
+          {
+            nome: 'verificarConsistencia',
+            descricao: 'Verificar integridade dos dados cadastrados',
+            categoria: 'seguranca',
+            condicao: () => isAdmin,
+            acao: () => {
+              const erros = [];
+              // Verificar se algum participante tem jogos inválidos
+              const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
+              parts.forEach(p => {
+                const jogosValidos = (p.jogos || []).every(j => APP.utils.validarJogoCompleto(j));
+                if (!jogosValidos) erros.push('Participante ' + p.nome + ' tem jogos inválidos');
+              });
+              // Verificar consistencia entre participantes e consultas
+              return {
+                tipo: 'auditoria',
+                mensagem: erros.length > 0 ? erros.join('. ') : 'Dados consistentes',
+                gravidade: erros.length > 0 ? 'alta' : 'baixa',
+                icone: erros.length > 0 ? '🔍' : '✅'
+              };
+            }
+          }
+        ];
+      },
+
+      registrarResultadoAutomacao: function(nome, resultado) {
+        // Registrar em sessionStorage para histórico
+        let historico = JSON.parse(sessionStorage.getItem('automacao_historico_') || '[]');
+        historico.push({
+          nome: nome,
+          resultado: resultado,
+          timestamp: new Date().toISOString()
+        });
+        // Manter apenas os ultimos 20 registros
+        historico = historico.slice(-20);
+        sessionStorage.setItem('automacao_historico_', JSON.stringify(historico));
+        return resultado;
+      },
+
+      // ============================
+      // MOTOR DE ALERTAS MELHORADO
+      // ============================
+
+      verificarAlertas: function() {
+        const alerts = [];
+        const cota = CFG.valorCota;
+        const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
+
+        // Alerta: Participantes sem nenhum jogo válido
+        const semJogos = parts.filter(p => !(Array.isArray(p.jogos) && p.jogos.some(jogoValido)));
+        if (semJogos.length > 0) {
+          alerts.push({
+            categoria: 'jogos',
+            gravidade: semJogos.length > 3 ? 'alta' : 'media',
+            titulo: '⚠️ Jogos Inválidos',
+            descricao: semJogos.length + ' participante(s) sem jogo(s) válido(s)',
+            acao: 'Revisar cadastros'
+          });
+        }
+
+        // Alerta: Participantes com jogos repetidos entre si
+        const dup = this.duplicados();
+        const nDup = Object.keys(dup).length;
+        if (nDup > 0) {
+          const nIguais = Object.values(dup).filter(d => d.igual).length;
+          alerts.push({
+            categoria: 'jogos',
+            gravidade: nDup > 5 ? 'alta' : 'media',
+            titulo: '⚠️ Jogos Repetidos',
+            descricao: nDup + ' cadastros com nome repetido' + (nIguais ? ' (' + nIguais + ' com jogos idênticos)' : ''),
+            acao: 'Revisar cadastros'
+          });
+        }
+
+        // Alerta: Total arrecadado vs. total esperado
+        const arr = parts.reduce((s, p) => s + p.pago, 0);
+        const falta = parts.length * cota - arr;
+        if (falta > 0 && falta > cota * 0.3) {
+          alerts.push({
+            categoria: 'financeiro',
+            gravidade: 'alta',
+            titulo: '⚠️ Caixa Desbalanceado',
+            descricao: 'Faltam receber R$ ' + brl(falta) + ' (' + Math.round((falta / (parts.length * cota)) * 100) + '% não conciliado)',
+            acao: 'Conciliar pagamentos'
+          });
+        }
+
+        // Exibir alertas na área Inteligência
+        this.exibirAlertasSistema(alerts);
+        return alerts;
+      },
+
+      exibirAlertasSistema: function(alerts) {
+        const el = document.getElementById('alertasSistema');
+        if (!el) return;
+
+        if (alerts.length === 0) {
+          el.innerHTML = '<p>✅ Nenhum alerta ativo</p>';
+          return;
+        }
+
+        let html = '<div class="card"><h3>🔔 Alertas do Sistema</h3>';
+        html += '<p>' + alerts.length + ' alerta(s) ativo(s)</p>';
+        html += '<ul>';
+        alerts.forEach(a => {
+          html += '<li style="margin-bottom:8px; color:' + (a.gravidade === 'alta' ? '#fbbf24' : '#f2c94c') + '">';
+          html += '<strong>' + a.titulo + '</strong>: ' + a.descricao;
+          html += '<div style="font-size:0.65rem; opacity:0.8; margin-top:4px;">Ação: ' + a.acao + '</div>';
+          html += '</li>';
+        });
+        html += '</ul>';
+        html += '</div>';
+        el.innerHTML = html;
+      },
+
+      // ============================
+      // RENDERIZAR ALERTAS NA ÁREA INTELIGÊNCIA
+      // ============================
+
+      renderizarAlertas: function() {
+        this.verificarAlertas();
+        // Adicionar à área de inteligência
+        const el = document.getElementById('intelConteudo');
+        if (!el) return;
+
+        // Juntar com o conteúdo existente
+        const htmlExistente = el.innerHTML;
+        el.innerHTML = '<div class="card"><h3>🔔 Alertas do Sistema</h3>' +
+          (this.verificarAlertas().length > 0 ? '<ul>' + this.verificarAlertas().map(a => '<li>' + a.titulo + ': ' + a.descricao + '</li>').join('') : '') +
+          '</div>' + htmlExistente;
+      },
+
+      // ============================
+      // RENDERIZAR MOTOR DE AUTOMAÇÕES
+      // ============================
+
+      renderizarAutomacoes: function() {
+        const automacoes = this.obterAutomacoes();
+        const el = document.getElementById('automacoesSistema');
+        if (!el) return;
+
+        if (automacoes.length === 0) {
+          el.innerHTML = '<p>Nenhuma automação configurada</p>';
+          return;
+        }
+
+        let html = '<div class="card"><h3>⚙️ Automações</h3>';
+        automacoes.forEach(a => {
+          const podeExecutar = a.condicao() ? '✅' : '❌';
+          html += '<p>' + podeExecutar + ' ' + a.nome + ' (' + a.categoria + ') - ' + a.descricao + '</p>';
+        });
+        html += '</div>';
+        el.innerHTML = html;
+      },
+
+      // ============================
+      // RENDERIZAR NOVA ÁREA NO INTELIGÊNCIA
+      // ============================
+
+      renderizarInteligencia: function() {
+        if (!isAdmin) return;
+        const el = document.getElementById('intelConteudo');
+        if (!el) return;
+        const cota = CFG.valorCota, esc = APP.utils.esc, brl = APP.utils.brl;
+        const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
+        const tot = parts.length;
+        const arr = parts.reduce((s, p) => s + p.pago, 0);
+        const falta = tot * cota - arr;
+        const custo = Number(estado.custoJogos) || 0;
+        const saldo = arr - custo;
+        const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+
+        // Executar verificações automáticas
+        this.verificarAlertas();
+        this.exibirAlertasSistema(this.verificarAlertas());
+
+        let html = '<div class="card"><h3>Visão Geral</h3>';
+        html += '<p>Participantes: ' + tot + '</p>';
+        html += '<p>Total arrecadado: ' + brl(arr) + '</p>';
+        html += '<p>Total pendente: ' + brl(falta > 0 ? falta : 0) + '</p>';
+        html += '<p>Saldo: ' + brl(saldo) + ' <span class="' + (saldo < 0 ? 'neg' : 'pos') + '"></span></p>';
+        html += '</div>';
+
+        html += '<div class="card"><h3>Alertas</h3>';
+        const alerts = this.verificarAlertas();
+        if (alerts.length > 0) {
+          html += '<ul>';
+          alerts.forEach(a => {
+            html += '<li style="color:' + (a.gravidade === 'alta' ? '#fbbf24' : '#f2c94c') + '"><strong>' + a.titulo + '</strong>: ' + a.descricao + '</li>';
+          });
+          html += '</ul>';
+        } else {
+          html += '<p>✅ Nenhum alerta ativo</p>';
+        }
+
+        html += '<div class="card"><h3>Automações</h3>';
+        const automacoes = this.obterAutomacoes();
+        html += '<p>Automações verificadas automaticamente ao carregar o painel</p>';
+        automacoes.forEach(a => {
+          const status = a.condicao() ? 'Ativo' : 'Inativo';
+          html += '<p>' + a.nome + ': ' + status + ' (' + a.categoria + ')</p>';
+        });
+        html += '</div>';
+
+        html += '</div>';
+        el.innerHTML = html;
+      },
+
       renderizar: function() {
         if (!isAdmin) return;
         this.renderizarRegistro();
