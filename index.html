@@ -2522,6 +2522,7 @@
         if (!isAdmin) return;
         const el = document.getElementById('intelConteudo');
         if (!el) return;
+
         const cota = CFG.valorCota, esc = APP.utils.esc, brl = APP.utils.brl;
         const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
         const tot = parts.length;
@@ -2531,39 +2532,50 @@
         const saldo = arr - custo;
         const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
 
-        // Executar verificações automáticas
-        this.verificarAlertas();
-        this.exibirAlertasSistema(this.verificarAlertas());
+        let html = '';
 
-        let html = '<div class="card"><h3>Visão Geral</h3>';
+        // Visão Geral
+        html += '<div class="card" style="border-color:#4ade80;">';
+        html += '<div class="card-header"><h3><span class="icon">📊</span> Visão Geral</h3></div>';
+        html += '<div class="card-content">';
         html += '<p>Participantes: ' + tot + '</p>';
         html += '<p>Total arrecadado: ' + brl(arr) + '</p>';
         html += '<p>Total pendente: ' + brl(falta > 0 ? falta : 0) + '</p>';
-        html += '<p>Saldo: ' + brl(saldo) + ' <span class="' + (saldo < 0 ? 'neg' : 'pos') + '"></span></p>';
-        html += '</div>';
+        html += '<p>Saldo: ' + brl(saldo) + ' <span class="' + (saldo < 0 ? 'neg' : 'pos') + ' badge ok"></span></p>';
+        html += '</div></div>';
 
-        html += '<div class="card"><h3>Alertas</h3>';
-        const alerts = this.verificarAlertas();
-        if (alerts.length > 0) {
+        // Alertas
+        this.verificarAlertas();
+        this.exibirAlertasSistema(this.verificarAlertas());
+
+        html += '<div class="card" style="margin-top:8px; border-color:#f59e0b;">';
+        html += '<div class="card-header"><h3><span class="icon">🔔</span> Alertas</h3></div>';
+        html += '<div class="card-content">';
+        const alertsMap = this.verificarAlertas();
+        if (alertsMap.length > 0) {
           html += '<ul>';
-          alerts.forEach(a => {
-            html += '<li style="color:' + (a.gravidade === 'alta' ? '#fbbf24' : '#f2c94c') + '"><strong>' + a.titulo + '</strong>: ' + a.descricao + '</li>';
+          alertsMap.forEach(a => {
+            const gravidadeColor = a.gravidade === 'alta' ? '#fbbf24' : '#f2c94c';
+            html += '<li style="color:' + gravidadeColor + '"><strong>' + a.titulo + '</strong>: ' + a.descricao + '</li>';
           });
           html += '</ul>';
         } else {
           html += '<p>✅ Nenhum alerta ativo</p>';
         }
+        html += '</div></div>';
 
-        html += '<div class="card"><h3>Automações</h3>';
+        // Automações
+        html += '<div class="card" style="margin-top:8px; border-color:#a78bfa;">';
+        html += '<div class="card-header"><h3><span class="icon">⚙️</span> Automações</h3></div>';
+        html += '<div class="card-content">';
         const automacoes = this.obterAutomacoes();
         html += '<p>Automações verificadas automaticamente ao carregar o painel</p>';
         automacoes.forEach(a => {
-          const status = a.condicao() ? 'Ativo' : 'Inativo';
+          const status = a.condicao() ? '✅ Ativo' : '❌ Inativo';
           html += '<p>' + a.nome + ': ' + status + ' (' + a.categoria + ')</p>';
         });
-        html += '</div>';
+        html += '</div></div>';
 
-        html += '</div>';
         el.innerHTML = html;
       },
 
