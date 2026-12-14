@@ -693,17 +693,30 @@
 
   function ouvirDados() {
     if (typeof pararDados === 'function') pararDados();
-    estado = { participantes: {}, caixa: {}, custoJogos: 0, config: null };
-    pararDados = onValue(ref(db, caminho()), (snap) => {
-      try {
-        const data = objetoPlano(snap.val());
-        estado.participantes = objetoPlano(data.participantes);
-        estado.caixa = objetoPlano(data.caixa);
-        estado.custoJogos = Number(data.custoJogos) || 0;
-        estado.config = (data.config && typeof data.config === 'object' && !Array.isArray(data.config)) ? data.config : null;
-        if (isAdmin) APP.admin.renderizar();
-      } catch (error) { console.error(error); }
-    }, (erro) => alert('Não consegui ler os dados do bolão: ' + erro.message));
+    // Em modo demo, usamos dados de teste do localStorage
+    const DEMO = new URLSearchParams(location.search).has('demo');
+    if (DEMO) {
+      // Lemos os dados do demo-firebase.js que já estão no localStorage
+      const demoData = JSON.parse(localStorage.getItem('bolao_demo_db_v1') || 'null');
+      if (demoData && demoData.bolao) {
+        estado.participantes = demoData.bolao.participantes || {};
+        estado.caixa = demoData.bolao.caixa || {};
+        estado.custoJogos = demoData.bolao.custoJogos || 0;
+      }
+      estado.config = demoData.config || null;
+    } else {
+      // Modo normal: leitura do Firebase real
+      pararDados = onValue(ref(db, caminho()), (snap) => {
+        try {
+          const data = objetoPlano(snap.val());
+          estado.participantes = objetoPlano(data.participantes);
+          estado.caixa = objetoPlano(data.caixa);
+          estado.custoJogos = Number(data.custoJogos) || 0;
+          estado.config = (data.config && typeof data.config === 'object' && !Array.isArray(data.config)) ? data.config : null;
+        } catch (error) { console.error(error); }
+      }, (erro) => alert('Não consegui ler os dados do bolão: ' + erro.message));
+    }
+    if (isAdmin) APP.admin.renderizar();
   }
 
   function pararAdmin() {
