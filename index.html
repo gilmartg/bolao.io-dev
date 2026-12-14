@@ -398,6 +398,41 @@
 
   const AMBIENTE = 'dev';
 
+  // Inicializar APP.global antes de qualquer coisa para evitar erros de "brl is not defined"
+  window.APP = {
+    utils: {
+      brl: (v) => 'R$ ' + (Number(v)||0).toFixed(2).replace('.', ','),
+      esc: (s) => {
+        if (s === null || s === undefined) return '';
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;").replace(/`/g, "&#x60;");
+      },
+      parseMoedaBR: (str) => {
+        if (typeof str === 'number') return str;
+        if (!str) return 0;
+        let clean = String(str).replace(/R\$\s?/g, '').replace(/\./g, '').replace(',', '.');
+        const num = parseFloat(clean);
+        return isNaN(num) ? 0 : num;
+      },
+      pixCodigo: (valor) => {
+        const v = Number(valor) || CFG.valorCota;
+        if (CFG.pixChave && CFG.pixNome && CFG.pixCidade) return montarPix({ chave: CFG.pixChave, nome: CFG.pixNome, cidade: CFG.pixCidade, valor: v });
+        return BID === 'principal' && v === 20 ? CONFIG.pixCopiaCola : '';
+      },
+      copiarPix: () => { const c = APP.utils.pixCodigo(VALOR_PIX_ATUAL || CFG.valorCota); if (c) navigator.clipboard.writeText(c).then(() => alert("PIX copiado!")).catch(() => alert("Selecione o código PIX e copie manualmente.")); },
+      csvEscape: (str) => {
+        if (str === null || str === undefined) return '""';
+        let s = String(str);
+        if (/^[=+\-@]/.test(s.trim())) {
+          s = "'" + s;
+        }
+        return '"' + s.replace(/"/g, """) + '"';
+      },
+      validarJogoCompleto: (jogoStr) => jogoValido(jogoStr)
+    },
+    publico: {},
+    admin: {}
+  };
+
   const CONFIG = {
     firebase: {
       apiKey: "AIzaSyBd6HByBm8ZS8o9t_IrzFV_eSWWqLKPOqY",
