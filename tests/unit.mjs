@@ -128,6 +128,76 @@ test('agruparLotes: soma cotas + centavos e ignora quitados', () => {
   assert.deepEqual(Array.from(lotes[0].nomes), ['A', 'B']);
 });
 
+test('csvEscape: aspas, quebras e fórmulas de planilha', () => {
+  assert.equal(P.csvEscape('Ana'), '"Ana"');
+  assert.equal(P.csvEscape('=SUM(A1)'), '"\'=SUM(A1)"');
+  assert.equal(P.csvEscape('+55'), '"\'+55"');
+  assert.equal(P.csvEscape(null), '""');
+  assert.equal(P.csvEscape('a "b" c'), '"a ""b"" c"');
+});
+
+test('indicadoresBolao: quitação, ticket médio, pendente e prêmio previsto', () => {
+  const ind = P.indicadoresBolao({
+    a: participante('Ana', { pago: 20 }),
+    b: participante('Bia', { pago: 0 }),
+    c: participante('Caio', { pago: 10 }),
+    d: participante('Duda', { pago: 0 }),
+  }, 2000, 500);
+  assert.equal(ind.total, 4);
+  assert.equal(ind.quitados, 1);
+  assert.equal(ind.devedores, 3);
+  assert.equal(ind.arrecadadoCents, 3000);
+  assert.equal(ind.pendenteCents, 5000);
+  assert.equal(ind.saldoCents, 2500);
+  assert.equal(ind.taxaQuitacao, 25);
+  assert.equal(ind.ticketMedioCents, 750);
+  assert.equal(ind.premioPrevistoCents, 7500);
+  const vazio = P.indicadoresBolao({}, 2000, 0);
+  assert.equal(vazio.total, 0);
+  assert.equal(vazio.taxaQuitacao, 0);
+  assert.equal(vazio.ticketMedioCents, 0);
+});
+
+test('resumoCaixa: soma entradas e saídas em centavos', () => {
+  const r = P.resumoCaixa({
+    c1: { tipo: 'entrada', valor: 20 },
+    c2: { tipo: 'entrada', valor: 10.5 },
+    c3: { tipo: 'saida', valor: 5.25 },
+    c4: null,
+  });
+  assert.equal(r.entradasCents, 3050);
+  assert.equal(r.saidasCents, 525);
+  assert.equal(r.saldoCents, 2525);
+});
+
+test('lembreteDevedores: lista pendentes em ordem, sem markdown e com total', () => {
+  const msg = P.lembreteDevedores({
+    a: participante('Maria*', { pago: 0 }),
+    b: participante('Ana', { pago: 20 }),
+    c: participante('João\nLima', { pago: 15 }),
+  }, 2000, 'Bolão da Família');
+  assert.match(msg, /Bolão da Família/);
+  assert.match(msg, /João Lima: R\$ 5,00/);
+  assert.match(msg, /Maria: R\$ 20,00/);
+  assert.equal(msg.includes('Ana'), false);
+  assert.equal(msg.includes('*'), false);
+  assert.match(msg, /Total em aberto: R\$ 25,00/);
+  assert.equal(P.lembreteDevedores({ a: participante('Ana', { pago: 20 }) }, 2000, 'X'), '');
+});
+
+test('csvPendentes: só devedores, ordenado e escapado', () => {
+  const csv = P.csvPendentes({
+    a: participante('Maria', { pago: 0, codigo: 'MAR234' }),
+    b: participante('=Ana', { pago: 5, codigo: 'ANA234' }),
+    c: participante('Pago', { pago: 20, codigo: 'PAG234' }),
+  }, 2000);
+  const linhas = csv.trim().split('\n');
+  assert.equal(linhas.length, 3);
+  assert.equal(linhas[0], 'Nome;Codigo;Pago (R$);Falta (R$)');
+  assert.match(linhas[1], /^"'=Ana";"ANA234";"5,00";"15,00"$/);
+  assert.match(linhas[2], /^"Maria";"MAR234";"0,00";"20,00"$/);
+});
+
 test('conciliarLotes: casa valor único e marca ambíguo', () => {
   const lotes = [
     { id: 'a', cents: 4072, nomes: ['A'] },

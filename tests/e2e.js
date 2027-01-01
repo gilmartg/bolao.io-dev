@@ -8,7 +8,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
   page.on('dialog', (d) => d.accept());
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.7.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.8.0-dev');
 
   // Simula um cadastro antigo: remove o código do João e a consulta dele.
   await page.evaluate(() => {
@@ -19,7 +19,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
     localStorage.setItem(KEY, JSON.stringify(t));
   });
   await page.goto('/index.html?demo=1');
-  await expect(page.locator('#versaoApp')).toHaveText('1.7.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.8.0-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
@@ -67,14 +67,15 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
   expect(erros).toEqual([]);
 });
 
-test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', async ({ page }) => {
+test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', async ({ page, context }) => {
   const erros = [];
   page.on('console', (msg) => { if (msg.type() === 'error') erros.push(msg.text()); });
   page.on('pageerror', (err) => erros.push(String(err)));
   page.on('dialog', (d) => d.accept());
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.7.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.8.0-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
@@ -86,8 +87,37 @@ test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', as
   await expect(page.locator('#tab-intel')).toBeVisible();
   await expect(page.locator('#intelConteudo')).toContainText('Visão Geral');
   await expect(page.locator('#intelConteudo')).toContainText('Participantes: 4');
+  await expect(page.locator('#intelConteudo')).toContainText('Taxa de quitação: 25%');
+  await expect(page.locator('#intelConteudo')).toContainText('Ticket médio por participante: R$ 5,00');
+  await expect(page.locator('#intelConteudo')).toContainText('Previsão de prêmio: R$ 80,00');
+  await expect(page.locator('#intelConteudo')).toContainText('Caixa: entradas R$ 20,00 · saídas R$ 0,00');
   await expect(page.locator('#intelConteudo')).toContainText('Alertas');
   await expect(page.locator('#intelConteudo')).toContainText('Automações');
+
+  // Automação "verificarDevedores": Executar mostra o resultado e registra histórico.
+  const btnDevedores = page.locator('#intelConteudo button[data-auto-nome="verificarDevedores"]');
+  await btnDevedores.click();
+  await expect(page.locator('#autoResultado')).toContainText('3 participantes com valores em aberto');
+  await expect(page.locator('#autoHistorico')).toContainText('verificarDevedores');
+
+  // Automação "gerarLembrete": copia a mensagem de cobrança.
+  await page.locator('#intelConteudo button[data-auto-nome="gerarLembrete"]').click();
+  await expect(page.locator('#autoResultado')).toContainText('Lembrete copiado');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Total em aberto: R$ 60,00');
+  const lembrete = await page.evaluate(() => navigator.clipboard.readText());
+  expect(lembrete).toContain('Carlos Dias');
+
+  // Automação "exportarPendentes": baixa o CSV com os 3 pendentes.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#intelConteudo button[data-auto-nome="exportarPendentes"]').click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('Pendentes_Bolao.csv');
+  await expect(page.locator('#autoResultado')).toContainText('CSV gerado com 3 pendente(s)');
+
+  // Histórico persistido em localStorage por bolão.
+  const hist = await page.evaluate(() => localStorage.getItem('automacao_historico_principal'));
+  expect(hist).toContain('exportarPendentes');
 
   // Alerta acionável: "Ver devedores" leva para Pessoas já filtrado.
   await page.locator('#intelConteudo').getByRole('button', { name: 'Ver devedores' }).click();
