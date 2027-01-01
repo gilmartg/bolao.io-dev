@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:site": "node scripts/build-site.mjs"
+    "build:site": "node scripts/build-site.mjs",
+    "test:rules": "firebase emulators:exec --project bolao-2a310 --only auth,database \"node tests/rules.mjs\"",
+    "test:emulator": "firebase emulators:exec --project bolao-2a310 --only auth,database \"node tests/emulator-e2e.mjs\""
   }
 }
