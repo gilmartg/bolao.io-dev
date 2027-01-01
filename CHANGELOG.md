@@ -2,6 +2,21 @@
 
 Todas as versões publicadas devem ter uma tag `vX.Y.Z` e uma entrada aqui.
 
+## [1.7.0-dev] - 2027-01-01
+
+### Adicionado
+
+- Alertas acionáveis na área Inteligência: o botão do alerta abre a aba **Pessoas** já filtrada (`devendo`, `duplicados` ou `semjogos`).
+- Histórico de automações separado por bolão (`automacao_historico_<BID>`).
+
+### Alterado
+
+- Removida a definição duplicada inicial de `window.APP`; fica apenas a definição oficial no fim do módulo.
+- Removida a `renderizarInteligencia` duplicada; os alertas são calculados uma única vez por renderização.
+- Removidas funções não utilizadas (`exibirAlertasSistema`, `renderizarAlertas`, `renderizarAutomacoes`).
+- Nomes e categorias de automações e alertas passam por `APP.utils.esc` antes de entrar no HTML.
+- Teste e2e cobre o atalho do alerta financeiro para a aba Pessoas com filtro `devendo`.
+
 ## [1.6.0-dev] - 2027-01-01
 
 ### Adicionado
