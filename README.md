@@ -48,7 +48,7 @@ O site usa o Firebase de produção. Para testar sem gravar dados reais, use um 
 
 O app dev tem suporte a `?emulator=1` em `localhost`/`127.0.0.1`: nesse modo ele conecta ao Auth (`:9099`) e ao Realtime Database (`:9000`) locais em vez do Firebase real. O parâmetro é ignorado fora de `localhost`, com `?demo` ou se `AMBIENTE` não for `dev`.
 
-Pré-requisitos: `firebase-tools` (`npm install -g firebase-tools`) e **Java 11+** (exigência do emulador de Database).
+Pré-requisitos: `firebase-tools` (`npm install -g firebase-tools`) e a versão de Java exigida pela versão instalada do CLI. O `firebase-tools` 16 exige **Java 25+** (com Java antigo ele falha com `no longer supports Java version before 25`); se precisar, instale um JRE 25 (Temurin) e aponte `JAVA_HOME` para ele antes de subir o emulador.
 
 ```bash
 # na raiz do repositório (usa firebase.json e database.rules.json, sem tocar no projeto real)
@@ -61,6 +61,9 @@ python -m http.server 8080
 - O login do admin no emulador usa um usuário criado em **Emulator UI → Authentication** (o UID precisa ser `rGJbVzuhLnYfuEgdToE1UYOFHpo1` para bater com as regras; no Auth emulador dá para editar o UID do usuário criado).
 - Dados do emulador ficam em memória até o processo fechar; as regras vêm de `database.rules.json`.
 - Nada é enviado ao Firebase real e nenhuma regra é publicada.
+- Testes automáticos contra o emulador (rodar da raiz, com `JAVA_HOME` apontando para o Java 25):
+  - `npm run test:rules` — valida as regras (`tests/rules.mjs`): leitura/escrita pública, limites do cadastro, consulta por código, multi-bolão e admin.
+  - `npm run test:emulator` — sobe o app com `?emulator=1` no Playwright, cadastra um participante pela tela pública, faz login admin e confere o painel (`tests/emulator-e2e.mjs`).
 
 ### App Check (opcional)
 
@@ -127,7 +130,9 @@ As regras do arquivo **não são publicadas automaticamente**. As regras incluem
 
 1. Confirme o UID do admin em Firebase Console → Authentication → Usuários.
 2. Troque o UID nas regras se ele não for `rGJbVzuhLnYfuEgdToE1UYOFHpo1`.
-3. Teste no simulador do Firebase ou em um projeto de teste.
+3. Teste no simulador do Firebase (`npm run test:rules`) ou em um projeto de teste.
+
+> Na revisão de 1.9.1-dev as regras foram validadas no Emulator Suite (`npm run test:rules`, 8/8 casos). Foi corrigido um erro que impedia o carregamento das regras: `numChildren` não existe na linguagem de regras do Realtime Database; o limite de 1..20 jogos continua garantido por `hasChildren()`, `jogos.0` string e ausência de `jogos.20`. O limite superior para chaves fora de ordem (ex.: `jogos.21`) não é contado pelas regras; o cliente sempre envia lista ordenada.
 
 ```bash
 npm install -g firebase-tools
@@ -208,4 +213,4 @@ Nunca mova nem apague tags de release. Se precisar de uma correção, crie uma n
 - Login do admin usa formulário `type=password`; o suporte a App Check existe no código, mas está desligado até preencher `CONFIG.appCheckSiteKey` e ativar o provedor no Firebase Console. Não há limite de requisições no cadastro público (apenas honeypot).
 - A cobertura de testes ainda é pequena (funções puras + fluxo de códigos); os demais fluxos são testados manualmente no demo. O demo não simula as regras do Firebase.
 - Preço e `CONFIG.pixCopiaCola` (PIX copia-cola `R$20`) ainda têm fallback hardcoded no `index.html`; ao mudar o valor, atualize também payload PIX e QR Code. `pixChave/pixNome/pixCidade` permitem Pix dinâmico.
-- Regras `numChildren`, publicação, `boloes` e multi-bolão precisam ser testadas no Firebase antes de publicar.
+- Regras de leitura/escrita, cadastro público, consulta, multi-bolão e admin foram testadas no Emulator Suite (`npm run test:rules`); a publicação no Firebase Console continua sendo manual e depende de você.

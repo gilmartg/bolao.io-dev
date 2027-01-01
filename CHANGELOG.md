@@ -2,6 +2,19 @@
 
 Todas as versões publicadas devem ter uma tag `vX.Y.Z` e uma entrada aqui.
 
+## [1.9.1-dev] - 2027-01-01
+
+### Corrigido
+
+- `database.rules.json`: removido `numChildren()` (não existe na linguagem de regras do Realtime Database e fazia o emulador/console rejeitar o arquivo inteiro). O limite de 1..20 jogos continua com `hasChildren()`, `jogos.0` string e ausência de `jogos.20`.
+- Banner `#avisoDesenv` estava dentro do `<style>` no `<head>` (HTML inválido) e nunca aparecia; movido para o início do `<body>`. Agora o aviso de desenvolvimento/emulador aparece de fato.
+
+### Adicionado
+
+- `tests/rules.mjs` e `npm run test:rules`: 8 casos de regras rodando no Firebase Emulator Suite (leitura pública, cadastro pendente válido/inválido, 21 jogos, nome longo, consulta por código, multi-bolão, admin com UID configurado).
+- `tests/emulator-e2e.mjs` e `npm run test:emulator`: app com `?emulator=1` no Playwright, cadastro público real no emulador, login admin no Auth emulador e painel lendo o participante.
+- README com pré-requisito real de Java (firebase-tools 16 pede Java 25+) e comandos dos testes de emulador.
+
 ## [1.9.0-dev] - 2027-01-01
 
 ### Adicionado

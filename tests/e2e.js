@@ -8,7 +8,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
   page.on('dialog', (d) => d.accept());
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.9.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.9.1-dev');
 
   // Simula um cadastro antigo: remove o código do João e a consulta dele.
   await page.evaluate(() => {
@@ -19,7 +19,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
     localStorage.setItem(KEY, JSON.stringify(t));
   });
   await page.goto('/index.html?demo=1');
-  await expect(page.locator('#versaoApp')).toHaveText('1.9.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.9.1-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
@@ -74,7 +74,7 @@ test('cadastro publico ignora bot que preenche o campo armadilha', async ({ page
   page.on('dialog', (d) => d.accept());
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.9.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.9.1-dev');
   // O campo armadilha fica fora da tela para pessoas, mas bots costumam preenchê-lo.
   await page.locator('#pubNome').fill('Robo Teste');
   await page.evaluate(() => { document.getElementById('pubSite').value = 'http://spam.example'; });
@@ -99,7 +99,7 @@ test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', as
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.9.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.9.1-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
