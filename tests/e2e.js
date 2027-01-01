@@ -8,7 +8,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
   page.on('dialog', (d) => d.accept());
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.5.2');
+  await expect(page.locator('#versaoApp')).toHaveText('1.6.0-dev');
 
   // Simula um cadastro antigo: remove o código do João e a consulta dele.
   await page.evaluate(() => {
@@ -19,7 +19,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
     localStorage.setItem(KEY, JSON.stringify(t));
   });
   await page.goto('/index.html?demo=1');
-  await expect(page.locator('#versaoApp')).toHaveText('1.5.2');
+  await expect(page.locator('#versaoApp')).toHaveText('1.6.0-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
@@ -63,6 +63,31 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
   await expect(page.locator('#consSaida')).toContainText('Jogo 1');
   await expect(page.locator('#consSaida')).toBeVisible();
   await page.screenshot({ path: 'out/consulta-legado.png', fullPage: true });
+
+  expect(erros).toEqual([]);
+});
+
+test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', async ({ page }) => {
+  const erros = [];
+  page.on('console', (msg) => { if (msg.type() === 'error') erros.push(msg.text()); });
+  page.on('pageerror', (err) => erros.push(String(err)));
+  page.on('dialog', (d) => d.accept());
+
+  await page.goto('/index.html?demo=reset');
+  await expect(page.locator('#versaoApp')).toHaveText('1.6.0-dev');
+
+  await page.locator('#publicFooter').getByText('Área do Administrador').click();
+  await page.fill('#adminEmail', 'demo@teste.com');
+  await page.fill('#adminSenha', 'x');
+  await page.click('#adminLogin button[type="submit"]');
+  await expect(page.locator('#adminArea')).toBeVisible();
+
+  await page.click('.tabbar button[data-tab="intel"]');
+  await expect(page.locator('#tab-intel')).toBeVisible();
+  await expect(page.locator('#intelConteudo')).toContainText('Visão Geral');
+  await expect(page.locator('#intelConteudo')).toContainText('Participantes: 4');
+  await expect(page.locator('#intelConteudo')).toContainText('Alertas');
+  await expect(page.locator('#intelConteudo')).toContainText('Automações');
 
   expect(erros).toEqual([]);
 });

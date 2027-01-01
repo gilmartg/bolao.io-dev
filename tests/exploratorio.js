@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 
 const KEY = 'bolao_demo_db_v1';
-const VERSAO = '1.5.2';
+const VERSAO = '1.6.0-dev';
 const EXTRAS = Number(process.env.STRESS_N || 196);
 
 async function resetar(page) {

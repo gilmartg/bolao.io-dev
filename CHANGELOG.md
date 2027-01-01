@@ -2,6 +2,30 @@
 
 Todas as versões publicadas devem ter uma tag `vX.Y.Z` e uma entrada aqui.
 
+## [1.6.0-dev] - 2027-01-01
+
+### Adicionado
+
+- Aba **🧠 Inteligência** no painel admin: visão geral financeira, alertas do sistema e lista de automações verificadas.
+- Motor de automações (`obterAutomacoes`, `executarAutomacao`, `registrarResultadoAutomacao`) e de alertas (`verificarAlertas`, `exibirAlertasSistema`).
+- `CONFIG.ntfyTopic` para notificações opcionais de novos cadastros (vazio = desabilitado).
+- Banner "AMBIENTE DE DESENVOLVIMENTO" e isolamento do modo `?demo=1` via `resolverBid`.
+- Teste e2e da área Inteligência em `?demo=1`.
+
+### Corrigido
+
+- `Uncaught SyntaxError: missing ) after argument list` em `csvEscape`, que impedia `window.APP` de ser definido e causava `ReferenceError: APP is not defined` no login.
+- Referência circular `APP.utils.pixCodigo` dentro da definição de `window.APP`.
+- `ReferenceError: brl is not defined` em `verificarAlertas`.
+- Leitura dos dados no modo demo voltou a usar `onValue` (corrige multi-bolão e atualização em tempo real no demo).
+- `#tab-intel` estava aninhada dentro de `#tab-fin`; movida para fora, permitindo exibir a aba Inteligência.
+- Descrições de alertas escapadas com `APP.utils.esc` antes de entrar em `innerHTML`.
+- Texto do alerta financeiro não duplica mais o prefixo `R$`.
+
+### Atenção
+
+- `AMBIENTE` permanece `'dev'`; produção `gilmartg/bolao.io` não foi alterada.
+
 ## [1.5.3-dev] - 2026-12-09
 
 ### Atenção
