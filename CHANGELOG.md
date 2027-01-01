@@ -2,6 +2,23 @@
 
 Todas as versões publicadas devem ter uma tag `vX.Y.Z` e uma entrada aqui.
 
+## [1.8.0-dev] - 2027-01-01
+
+### Adicionado
+
+- Automações com execução real na área Inteligência: botão **Executar** em cada automação ativa e exibição do último resultado.
+- Automação `gerarLembrete`: copia mensagem de cobrança (texto puro) com os participantes pendentes e o total em aberto.
+- Automação `exportarPendentes`: baixa CSV (`Pendentes_Bolao.csv`) com os participantes com pagamento pendente.
+- Automação `notificarNtfy`: envia resumo do caixa para o tópico ntfy configurado (só aparece quando há tópico; falha não quebra o painel).
+- Histórico de automações persistido em `localStorage` por bolão (`automacao_historico_<BID>`), com os 5 últimos resultados exibidos na tela.
+- Novos indicadores na Visão Geral: quitados/devendo, taxa de quitação, ticket médio por participante, previsão de prêmio e resumo do caixa (entradas/saídas).
+- Funções puras novas (com teste unitário): `csvEscape`, `indicadoresBolao`, `resumoCaixa`, `lembreteDevedores`, `csvPendentes`.
+
+### Alterado
+
+- `APP.utils.csvEscape` passa a usar a versão pura do bloco `PURE`.
+- Teste e2e executa a automação de devedores, o lembrete e o CSV de pendentes.
+
 ## [1.7.0-dev] - 2027-01-01
 
 ### Adicionado

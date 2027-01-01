@@ -410,7 +410,7 @@
     },
     pixCopiaCola: "00020126360014br.gov.bcb.pix0114+5511953326997520400005303986540520.005802BR5921GILMAR TORQUATO GOMES6009Sao Paulo62210517daqr735456801956963042671",
     valorCota: 20.00,
-    versao: "1.7.0-dev",
+    versao: "1.8.0-dev",
     ntfyTopic: ''  // tópico do nfy.sh (preenchido pelo admin); vazio = desabilitado
   };
 
@@ -652,6 +652,85 @@
     });
     return { casados, ambiguos, sem };
   }
+
+  // Escapa uma célula de CSV (aspas, quebras e fórmulas de planilha).
+  const csvEscape = (str) => {
+    if (str === null || str === undefined) return '""';
+    let s = String(str);
+    if (/^[=+\-@]/.test(s.trim())) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+
+  // Indicadores do bolão em centavos inteiros (visão geral da área Inteligência).
+  function indicadoresBolao(participantes, cotaCents, custoCents) {
+    const cota = Math.max(0, Math.round(Number(cotaCents) || 0));
+    const custo = Math.max(0, Math.round(Number(custoCents) || 0));
+    const parts = Object.values(objetoPlano(participantes)).filter(p => p && typeof p === 'object');
+    const total = parts.length;
+    let arrecadadoCents = 0, quitados = 0;
+    parts.forEach(p => {
+      const pago = centsDe(p.pago);
+      arrecadadoCents += pago;
+      if (pago >= cota) quitados++;
+    });
+    const esperadoCents = total * cota;
+    const pendenteCents = Math.max(0, esperadoCents - arrecadadoCents);
+    return {
+      total,
+      quitados,
+      devedores: total - quitados,
+      arrecadadoCents,
+      esperadoCents,
+      pendenteCents,
+      custoCents: custo,
+      saldoCents: arrecadadoCents - custo,
+      taxaQuitacao: total ? Math.round((quitados / total) * 100) : 0,
+      ticketMedioCents: total ? Math.round(arrecadadoCents / total) : 0,
+      premioPrevistoCents: Math.max(0, esperadoCents - custo)
+    };
+  }
+
+  // Resumo de entradas, saídas e saldo do caixa (centavos inteiros).
+  function resumoCaixa(caixa) {
+    let entradasCents = 0, saidasCents = 0;
+    Object.values(objetoPlano(caixa)).forEach(m => {
+      if (!m || typeof m !== 'object') return;
+      const cents = Math.abs(centsDe(m.valor));
+      if (m.tipo === 'saida') saidasCents += cents; else entradasCents += cents;
+    });
+    return { entradasCents, saidasCents, saldoCents: entradasCents - saidasCents };
+  }
+
+  // Lembrete de pagamento em texto puro para enviar no WhatsApp.
+  function lembreteDevedores(participantes, cotaCents, nomeBolao) {
+    const limpar = (v) => String(v || '').replace(/[*_~`\r\n]/g, ' ').trim();
+    const cota = Math.max(0, Math.round(Number(cotaCents) || 0));
+    const devs = Object.values(objetoPlano(participantes))
+      .filter(p => p && typeof p === 'object' && centsDe(p.pago) < cota)
+      .map(p => ({ nome: limpar(p.nome) || 'participante', falta: cota - centsDe(p.pago) }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    if (!devs.length) return '';
+    let total = 0;
+    const linhas = devs.map(d => { total += d.falta; return `• ${d.nome}: ${brlCents(d.falta)}`; });
+    const titulo = limpar(nomeBolao) || 'Bolão';
+    return `🍀 ${titulo} — lembrete de pagamento\n\n${linhas.join('\n')}\n\nTotal em aberto: ${brlCents(total)}\nQualquer dúvida, fale com o organizador.`;
+  }
+
+  // CSV (;) dos participantes com pagamento pendente, ordenado por nome.
+  function csvPendentes(participantes, cotaCents) {
+    const cota = Math.max(0, Math.round(Number(cotaCents) || 0));
+    const devs = Object.values(objetoPlano(participantes))
+      .filter(p => p && typeof p === 'object' && centsDe(p.pago) < cota)
+      .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+    let csv = 'Nome;Codigo;Pago (R$);Falta (R$)\n';
+    devs.forEach(p => {
+      const pago = centsDe(p.pago);
+      const falta = cota - pago;
+      const brlNum = (c) => (c / 100).toFixed(2).replace('.', ',');
+      csv += [csvEscape(p.nome || ''), csvEscape(p.codigo || ''), csvEscape(brlNum(pago)), csvEscape(brlNum(falta))].join(';') + '\n';
+    });
+    return csv;
+  }
   /* PURE:END */
 
   function montarPix({ chave, nome, cidade, valor }) {
@@ -738,14 +817,7 @@
       },
       copiarPix: () => { const c = pixCodigo(VALOR_PIX_ATUAL || CFG.valorCota); if (c) navigator.clipboard.writeText(c).then(() => alert("PIX copiado!")).catch(() => alert("Selecione o código PIX e copie manualmente.")); },
       
-      csvEscape: (str) => {
-        if (str === null || str === undefined) return '""';
-        let s = String(str);
-        if (/^[=+\-@]/.test(s.trim())) {
-          s = "'" + s;
-        }
-        return '"' + s.replace(/"/g, '""') + '"';
-      },
+      csvEscape: (str) => csvEscape(str),
       
       validarJogoCompleto: (jogoStr) => jogoValido(jogoStr)
     },
@@ -2278,19 +2350,40 @@
       // ============================
 
       executarAutomacao: function(nome) {
-        const automacoes = this.obterAutomacoes();
-        const automacao = automacoes.find(a => a.nome === nome);
-        if (!automacao) return;
-
-        const podeExecutar = automacao.condicao();
-        if (!podeExecutar) return;
-
-        const resultado = automacao.acao();
+        if (!isAdmin) return;
+        const automacao = this.obterAutomacoes().find(a => a.nome === nome);
+        if (!automacao || !automacao.condicao()) return;
+        let resultado;
+        try {
+          resultado = automacao.acao();
+        } catch (e) {
+          resultado = { tipo: 'erro', mensagem: 'Falha na automação: ' + (e && e.message ? e.message : e), gravidade: 'alta', icone: '❌' };
+        }
         this.registrarResultadoAutomacao(nome, resultado);
+        this.ultimoResultadoAutomacao = { nome: nome, resultado: resultado };
+        this.renderizarInteligencia();
         return resultado;
       },
 
+      baixarCsv: function(nomeArquivo, csv) {
+        const blob = new Blob(["﻿" + csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.href = url; link.download = nomeArquivo; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      },
+
       obterAutomacoes: function() {
+        const cota = CFG.valorCota;
+        const parts = () => Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
+        const devedores = () => parts().filter(p => cota - p.pago > 0).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+        const copiarTexto = (texto) => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(texto).then(() => true, () => { prompt('Copie o lembrete:', texto); return false; });
+          }
+          prompt('Copie o lembrete:', texto);
+          return Promise.resolve(false);
+        };
         return [
           // Automacao: Verificar jogos duplicados
           {
@@ -2316,14 +2409,70 @@
             categoria: 'financeiro',
             condicao: () => isAdmin,
             acao: () => {
-              const cota = CFG.valorCota;
-              const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
-              const devedores = parts.filter(p => cota - p.pago > 0).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+              const n = devedores().length;
               return {
                 tipo: 'alerta',
-                mensagem: devedores.length + ' participantes com valores em aberto',
-                gravidade: devedores.length > 5 ? 'alta' : 'media',
+                mensagem: n + ' participantes com valores em aberto',
+                gravidade: n > 5 ? 'alta' : 'media',
                 icone: '💳'
+              };
+            }
+          },
+          // Automacao: Lembrete de pagamento (texto pronto para WhatsApp)
+          {
+            nome: 'gerarLembrete',
+            descricao: 'Copiar mensagem de cobrança para os participantes com pagamento pendente',
+            categoria: 'financeiro',
+            condicao: () => isAdmin && devedores().length > 0,
+            acao: () => {
+              const n = devedores().length;
+              copiarTexto(lembreteDevedores(estado.participantes, centsDe(cota), CFG.nome));
+              return {
+                tipo: 'mensagem',
+                mensagem: 'Lembrete copiado (' + n + ' participante(s) pendente(s))',
+                gravidade: 'baixa',
+                icone: '📋'
+              };
+            }
+          },
+          // Automacao: Exportar pendentes em CSV
+          {
+            nome: 'exportarPendentes',
+            descricao: 'Baixar CSV com os participantes com pagamento pendente',
+            categoria: 'financeiro',
+            condicao: () => isAdmin && devedores().length > 0,
+            acao: () => {
+              const n = devedores().length;
+              this.baixarCsv('Pendentes_Bolao.csv', csvPendentes(estado.participantes, centsDe(cota)));
+              return {
+                tipo: 'exportacao',
+                mensagem: 'CSV gerado com ' + n + ' pendente(s)',
+                gravidade: 'baixa',
+                icone: '📤'
+              };
+            }
+          },
+          // Automacao: Notificar resumo via ntfy
+          {
+            nome: 'notificarNtfy',
+            descricao: 'Enviar resumo do caixa para o tópico ntfy configurado',
+            categoria: 'notificacao',
+            condicao: () => isAdmin && !!CONFIG.ntfyTopic,
+            acao: () => {
+              const ind = indicadoresBolao(estado.participantes, centsDe(cota), centsDe(estado.custoJogos));
+              const body = 'Arrecadado ' + brlCents(ind.arrecadadoCents) + ' · Pendente ' + brlCents(ind.pendenteCents) + ' · ' + ind.quitados + '/' + ind.total + ' quitados';
+              try {
+                Promise.resolve(fetch('https://ntfy.sh/' + encodeURIComponent(CONFIG.ntfyTopic), {
+                  method: 'POST', keepalive: true,
+                  headers: { 'Title': 'Resumo do bolão', 'Priority': '3', 'Tags': 'bar_chart' },
+                  body: body
+                })).catch((e) => console.error('ntfy error:', e));
+              } catch (e) { console.error('ntfy error:', e); }
+              return {
+                tipo: 'notificacao',
+                mensagem: 'Resumo enviado para o tópico ntfy',
+                gravidade: 'baixa',
+                icone: '📨'
               };
             }
           },
@@ -2336,12 +2485,10 @@
             acao: () => {
               const erros = [];
               // Verificar se algum participante tem jogos inválidos
-              const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
-              parts.forEach(p => {
+              parts().forEach(p => {
                 const jogosValidos = (p.jogos || []).every(j => APP.utils.validarJogoCompleto(j));
                 if (!jogosValidos) erros.push('Participante ' + p.nome + ' tem jogos inválidos');
               });
-              // Verificar consistencia entre participantes e consultas
               return {
                 tipo: 'auditoria',
                 mensagem: erros.length > 0 ? erros.join('. ') : 'Dados consistentes',
@@ -2353,18 +2500,29 @@
         ];
       },
 
+      chaveHistoricoAutomacoes: function() { return 'automacao_historico_' + BID; },
+
+      obterHistoricoAutomacoes: function() {
+        try {
+          const lista = JSON.parse(localStorage.getItem(this.chaveHistoricoAutomacoes()) || '[]');
+          return Array.isArray(lista) ? lista : [];
+        } catch (e) { return []; }
+      },
+
       registrarResultadoAutomacao: function(nome, resultado) {
-        // Registrar em sessionStorage para histórico
-        const chaveHistorico = 'automacao_historico_' + BID;
-        let historico = JSON.parse(sessionStorage.getItem(chaveHistorico) || '[]');
-        historico.push({
-          nome: nome,
-          resultado: resultado,
-          timestamp: new Date().toISOString()
-        });
-        // Manter apenas os ultimos 20 registros
-        historico = historico.slice(-20);
-        sessionStorage.setItem(chaveHistorico, JSON.stringify(historico));
+        try {
+          let historico = this.obterHistoricoAutomacoes();
+          historico.push({
+            nome: nome,
+            resultado: {
+              tipo: resultado.tipo, mensagem: resultado.mensagem,
+              gravidade: resultado.gravidade, icone: resultado.icone
+            },
+            timestamp: new Date().toISOString()
+          });
+          historico = historico.slice(-20);
+          localStorage.setItem(this.chaveHistoricoAutomacoes(), JSON.stringify(historico));
+        } catch (e) { console.error('Histórico de automações não pôde ser salvo', e); }
         return resultado;
       },
 
@@ -2441,13 +2599,9 @@
         const el = document.getElementById('intelConteudo');
         if (!el) return;
 
-        const cota = CFG.valorCota, esc = APP.utils.esc, brl = APP.utils.brl;
-        const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
-        const tot = parts.length;
-        const arr = parts.reduce((s, p) => s + p.pago, 0);
-        const falta = tot * cota - arr;
-        const custo = Number(estado.custoJogos) || 0;
-        const saldo = arr - custo;
+        const cota = CFG.valorCota, esc = APP.utils.esc;
+        const ind = indicadoresBolao(estado.participantes, centsDe(cota), centsDe(estado.custoJogos));
+        const cx = resumoCaixa(estado.caixa);
 
         let html = '';
 
@@ -2455,10 +2609,14 @@
         html += '<div class="card" style="border-color:#4ade80;">';
         html += '<div class="card-header"><h3><span class="icon">📊</span> Visão Geral</h3></div>';
         html += '<div class="card-content">';
-        html += '<p>Participantes: ' + tot + '</p>';
-        html += '<p>Total arrecadado: ' + brl(arr) + '</p>';
-        html += '<p>Total pendente: ' + brl(falta > 0 ? falta : 0) + '</p>';
-        html += '<p>Saldo: ' + brl(saldo) + ' <span class="' + (saldo < 0 ? 'neg' : 'pos') + ' badge ok"></span></p>';
+        html += '<p>Participantes: ' + ind.total + '</p>';
+        html += '<p>Quitados: ' + ind.quitados + ' · Devendo: ' + ind.devedores + ' · Taxa de quitação: ' + ind.taxaQuitacao + '%</p>';
+        html += '<p>Total arrecadado: ' + brlCents(ind.arrecadadoCents) + '</p>';
+        html += '<p>Ticket médio por participante: ' + brlCents(ind.ticketMedioCents) + '</p>';
+        html += '<p>Total pendente: ' + brlCents(ind.pendenteCents) + '</p>';
+        html += '<p>Previsão de prêmio: ' + brlCents(ind.premioPrevistoCents) + '</p>';
+        html += '<p>Saldo: ' + brlCents(ind.saldoCents) + ' <span class="' + (ind.saldoCents < 0 ? 'neg' : 'pos') + ' badge ok"></span></p>';
+        html += '<p>Caixa: entradas ' + brlCents(cx.entradasCents) + ' · saídas ' + brlCents(cx.saidasCents) + '</p>';
         html += '</div></div>';
 
         // Alertas
@@ -2485,11 +2643,30 @@
         html += '<div class="card-header"><h3><span class="icon">⚙️</span> Automações</h3></div>';
         html += '<div class="card-content">';
         const automacoes = this.obterAutomacoes();
-        html += '<p>Automações verificadas automaticamente ao carregar o painel</p>';
+        html += '<p>Verificadas automaticamente ao carregar o painel. Use Executar para rodar a ação.</p>';
         automacoes.forEach(a => {
-          const status = a.condicao() ? '✅ Ativo' : '❌ Inativo';
-          html += '<p>' + esc(a.nome) + ': ' + status + ' (' + esc(a.categoria) + ')</p>';
+          const ativo = a.condicao();
+          const status = ativo ? '✅ Ativo' : '❌ Inativo';
+          html += '<p style="margin-bottom:6px;"><strong>' + esc(a.nome) + '</strong>: ' + status + ' (' + esc(a.categoria) + ') - ' + esc(a.descricao);
+          if (ativo) html += ' <button class="sm sec" data-auto-nome="' + esc(a.nome) + '" onclick="APP.admin.executarAutomacao(this.dataset.autoNome)">Executar</button>';
+          html += '</p>';
         });
+        if (this.ultimoResultadoAutomacao) {
+          const u = this.ultimoResultadoAutomacao;
+          const r = u.resultado || {};
+          html += '<div class="msg" id="autoResultado">' + esc((r.icone || '') + ' ' + u.nome + ': ' + (r.mensagem || '')) + '</div>';
+        }
+        const hist = this.obterHistoricoAutomacoes().slice(-5).reverse();
+        if (hist.length) {
+          html += '<p style="font-size:.7rem;color:#94a3b8;margin-top:8px;">Histórico recente</p><ul id="autoHistorico">';
+          hist.forEach(h => {
+            const d = new Date(h.timestamp);
+            const ts = isNaN(d.getTime()) ? String(h.timestamp || '') : d.toLocaleString('pt-BR');
+            const msg = h.resultado && h.resultado.mensagem ? h.resultado.mensagem : '';
+            html += '<li style="font-size:.72rem;">' + esc(ts + ' — ' + (h.nome || '') + ': ' + msg) + '</li>';
+          });
+          html += '</ul>';
+        }
         html += '</div></div>';
 
         el.innerHTML = html;
