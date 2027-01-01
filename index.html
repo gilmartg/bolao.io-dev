@@ -398,6 +398,41 @@
 
   const AMBIENTE = 'dev';
 
+  // Inicializar APP.global antes de qualquer coisa para evitar erros de "brl is not defined"
+  window.APP = {
+    utils: {
+      brl: (v) => 'R$ ' + (Number(v)||0).toFixed(2).replace('.', ','),
+      esc: (s) => {
+        if (s === null || s === undefined) return '';
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;").replace(/`/g, "&#x60;");
+      },
+      parseMoedaBR: (str) => {
+        if (typeof str === 'number') return str;
+        if (!str) return 0;
+        let clean = String(str).replace(/R\$\s?/g, '').replace(/\./g, '').replace(',', '.');
+        const num = parseFloat(clean);
+        return isNaN(num) ? 0 : num;
+      },
+      pixCodigo: (valor) => {
+        const v = Number(valor) || CFG.valorCota;
+        if (CFG.pixChave && CFG.pixNome && CFG.pixCidade) return montarPix({ chave: CFG.pixChave, nome: CFG.pixNome, cidade: CFG.pixCidade, valor: v });
+        return BID === 'principal' && v === 20 ? CONFIG.pixCopiaCola : '';
+      },
+      copiarPix: () => { const c = APP.utils.pixCodigo(VALOR_PIX_ATUAL || CFG.valorCota); if (c) navigator.clipboard.writeText(c).then(() => alert("PIX copiado!")).catch(() => alert("Selecione o código PIX e copie manualmente.")); },
+      csvEscape: (str) => {
+        if (str === null || str === undefined) return '""';
+        let s = String(str);
+        if (/^[=+\-@]/.test(s.trim())) {
+          s = "'" + s;
+        }
+        return '"' + s.replace(/"/g, """) + '"';
+      },
+      validarJogoCompleto: (jogoStr) => jogoValido(jogoStr)
+    },
+    publico: {},
+    admin: {}
+  };
+
   const CONFIG = {
     firebase: {
       apiKey: "AIzaSyBd6HByBm8ZS8o9t_IrzFV_eSWWqLKPOqY",
@@ -410,7 +445,7 @@
     },
     pixCopiaCola: "00020126360014br.gov.bcb.pix0114+5511953326997520400005303986540520.005802BR5921GILMAR TORQUATO GOMES6009Sao Paulo62210517daqr735456801956963042671",
     valorCota: 20.00,
-    versao: "1.5.3-dev",
+    versao: "1.6.0-dev",
     ntfyTopic: ''  // tópico do nfy.sh (preenchido pelo admin); vazio = desabilitado
   };
 
@@ -693,17 +728,30 @@
 
   function ouvirDados() {
     if (typeof pararDados === 'function') pararDados();
-    estado = { participantes: {}, caixa: {}, custoJogos: 0, config: null };
-    pararDados = onValue(ref(db, caminho()), (snap) => {
-      try {
-        const data = objetoPlano(snap.val());
-        estado.participantes = objetoPlano(data.participantes);
-        estado.caixa = objetoPlano(data.caixa);
-        estado.custoJogos = Number(data.custoJogos) || 0;
-        estado.config = (data.config && typeof data.config === 'object' && !Array.isArray(data.config)) ? data.config : null;
-        if (isAdmin) APP.admin.renderizar();
-      } catch (error) { console.error(error); }
-    }, (erro) => alert('Não consegui ler os dados do bolão: ' + erro.message));
+    // Em modo demo, usamos dados de teste do localStorage
+    const DEMO = new URLSearchParams(location.search).has('demo');
+    if (DEMO) {
+      // Lemos os dados do demo-firebase.js que já estão no localStorage
+      const demoData = JSON.parse(localStorage.getItem('bolao_demo_db_v1') || 'null');
+      if (demoData && demoData.bolao) {
+        estado.participantes = demoData.bolao.participantes || {};
+        estado.caixa = demoData.bolao.caixa || {};
+        estado.custoJogos = demoData.bolao.custoJogos || 0;
+      }
+      estado.config = demoData.config || null;
+    } else {
+      // Modo normal: leitura do Firebase real
+      pararDados = onValue(ref(db, caminho()), (snap) => {
+        try {
+          const data = objetoPlano(snap.val());
+          estado.participantes = objetoPlano(data.participantes);
+          estado.caixa = objetoPlano(data.caixa);
+          estado.custoJogos = Number(data.custoJogos) || 0;
+          estado.config = (data.config && typeof data.config === 'object' && !Array.isArray(data.config)) ? data.config : null;
+        } catch (error) { console.error(error); }
+      }, (erro) => alert('Não consegui ler os dados do bolão: ' + erro.message));
+    }
+    if (isAdmin) APP.admin.renderizar();
   }
 
   function pararAdmin() {
