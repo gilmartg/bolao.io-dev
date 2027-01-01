@@ -20,6 +20,7 @@ Todas as versões publicadas devem ter uma tag `vX.Y.Z` e uma entrada aqui.
 - Leitura dos dados no modo demo voltou a usar `onValue` (corrige multi-bolão e atualização em tempo real no demo).
 - `#tab-intel` estava aninhada dentro de `#tab-fin`; movida para fora, permitindo exibir a aba Inteligência.
 - Descrições de alertas escapadas com `APP.utils.esc` antes de entrar em `innerHTML`.
+- Texto do alerta financeiro não duplica mais o prefixo `R$`.
 
 ### Atenção
 
