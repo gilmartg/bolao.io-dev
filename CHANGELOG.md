@@ -2,6 +2,26 @@
 
 Todas as versões publicadas devem ter uma tag `vX.Y.Z` e uma entrada aqui.
 
+## [1.9.0-dev] - 2027-01-01
+
+### Adicionado
+
+- Modo **emulador local** para desenvolvimento: `?emulator=1` em `localhost`/`127.0.0.1` conecta o app ao Firebase Emulator Suite (Auth `:9099`, Database `:9000`) em vez do Firebase real. Bloqueado fora de `localhost`, com `?demo` ou quando `AMBIENTE` não for `dev` (`usarEmulador`, com teste unitário).
+- Bloco `emulators` no `firebase.json` (auth 9099, database 9000, UI 4000, `singleProjectMode`).
+- Suporte opcional a **App Check** (reCAPTCHA v3): liga somente quando `CONFIG.appCheckSiteKey` estiver preenchido; vazio mantém desligado. Não roda em `?demo` nem no emulador.
+- Campo armadilha (honeypot) escondido no formulário público: cadastros preenchidos por bots são ignorados silenciosamente (`APP.publico.bot`).
+- Teste e2e do honeypot no cadastro público.
+
+### Alterado
+
+- Banner e título da página indicam `EMULADOR LOCAL` / `[DEV-EMULADOR]` quando o modo emulador está ativo.
+- README documenta o emulador local, o App Check e o que ainda depende do Firebase Console.
+
+### Atenção
+
+- O App Check só passa a valer de verdade depois de ativar o provedor reCAPTCHA v3 no Firebase Console e preencher `CONFIG.appCheckSiteKey`.
+- O modo emulador exige `firebase-tools` e Java 11+ instalados na máquina; nenhuma regra do Firebase foi publicada ou alterada neste repositório.
+
 ## [1.8.0-dev] - 2027-01-01
 
 ### Adicionado

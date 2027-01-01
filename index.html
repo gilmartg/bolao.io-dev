@@ -119,6 +119,10 @@
       <div class="card-regras" id="pubRegras"></div>
       <label>Seu Nome Completo:</label>
       <input type="text" id="pubNome" class="input-nome" placeholder="Ex: João da Silva" maxlength="80" />
+      <div aria-hidden="true" style="position:absolute; left:-9999px; top:-9999px; height:0; overflow:hidden;">
+        <label for="pubSite">Site</label>
+        <input type="text" id="pubSite" name="website" tabindex="-1" autocomplete="off" />
+      </div>
       <div id="barraLote" style="display:none; margin-bottom:15px;"></div>
       <button class="btn-principal" onclick="APP.publico.abrirJogos()">Cadastrar Jogos</button>
     </div>
@@ -387,7 +391,8 @@
 
 <script type="module">
   // ?demo=1 usa um Firebase falso em memória (demo-firebase.js) para testar localmente sem tocar na produção.
-  const DEMO = new URLSearchParams(location.search).has('demo');
+  const PARAMS = new URLSearchParams(location.search);
+  const DEMO = PARAMS.has('demo');
   const FB = DEMO ? await import('./demo-firebase.js') : {
     ...(await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js")),
     ...(await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js")),
@@ -397,6 +402,8 @@
   import qrcode from "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm";
 
   const AMBIENTE = 'dev';
+  // ?emulator=1 em localhost usa o Firebase Emulator Suite (auth :9099, database :9000) em vez do Firebase real.
+  const EMU = usarEmulador(location.hostname, PARAMS.has('emulator'), DEMO, AMBIENTE);
 
   const CONFIG = {
     firebase: {
@@ -410,8 +417,9 @@
     },
     pixCopiaCola: "00020126360014br.gov.bcb.pix0114+5511953326997520400005303986540520.005802BR5921GILMAR TORQUATO GOMES6009Sao Paulo62210517daqr735456801956963042671",
     valorCota: 20.00,
-    versao: "1.8.0-dev",
-    ntfyTopic: ''  // tópico do nfy.sh (preenchido pelo admin); vazio = desabilitado
+    versao: "1.9.0-dev",
+    ntfyTopic: '',  // tópico do nfy.sh (preenchido pelo admin); vazio = desabilitado
+    appCheckSiteKey: ''  // chave reCAPTCHA v3 do App Check (Firebase Console); vazio = App Check desligado
   };
 
   // UID do administrador no Firebase Authentication. Não é segredo; a barreira real são as regras do Firebase.
@@ -433,6 +441,27 @@
   const db = getDatabase(app);
   const auth = getAuth(app);
 
+  if (EMU && FB.connectAuthEmulator && FB.connectDatabaseEmulator) {
+    try {
+      FB.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+      FB.connectDatabaseEmulator(db, '127.0.0.1', 9000);
+    } catch (e) { console.error("Emulador Firebase não pôde ser conectado:", e); }
+  }
+
+  // App Check opcional (reCAPTCHA v3): só liga quando CONFIG.appCheckSiteKey estiver preenchido.
+  async function iniciarAppCheck() {
+    const chave = typeof CONFIG.appCheckSiteKey === 'string' ? CONFIG.appCheckSiteKey.trim() : '';
+    if (DEMO || EMU || !chave) return;
+    try {
+      const mod = await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-app-check.js");
+      mod.initializeAppCheck(app, {
+        provider: new mod.ReCaptchaV3Provider(chave),
+        isTokenAutoRefreshEnabled: true
+      });
+    } catch (e) { console.error("App Check não pôde ser iniciado:", e); }
+  }
+  iniciarAppCheck();
+
   setPersistence(auth, browserSessionPersistence).catch((error) => {
     console.error("Erro ao configurar persistência de sessão:", error);
   });
@@ -441,7 +470,7 @@
     descricao: '(3 jogos de R$ 6,00 + R$ 2,00 de taxa de administração)', grupo: '', pixChave: '', pixNome: '', pixCidade: '', centavos: false };
   const GRUPO_ANTIGO = 'https://chat.whatsapp.com/GGkJKg4cr9w37ltOiF7UbK';
   const padraoDe = (id) => ({ ...PADRAO, ...(id === 'principal' ? { grupo: GRUPO_ANTIGO } : { descricao: '', sub: '' }) });
-  let BID = resolverBid(new URLSearchParams(location.search).get('b') || 'principal', AMBIENTE, DEMO);
+  let BID = resolverBid(PARAMS.get('b') || 'principal', AMBIENTE, DEMO);
   if (!/^[\w-]{1,40}$/.test(BID)) BID = 'principal';
   let CFG = padraoDe(BID);
   let BOLOES = {};
@@ -541,6 +570,11 @@
     usados.add(novo);
     return { codigo: novo, novo: true };
   };
+
+  // Só permite o emulador local em desenvolvimento, em localhost e sem ?demo.
+  function usarEmulador(hostname, pedido, demo, ambiente) {
+    return ambiente === 'dev' && !demo && !!pedido && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(String(hostname || '').toLowerCase());
+  }
 
   // Resolve o bolão dependendo do ambiente (dev/prod/demo)
   function resolverBid(param, ambiente, demo) {
@@ -886,6 +920,7 @@
       },
 
       abrirJogos: function() {
+        if (this.bot()) { this.limparFormulario(); return; }
         const nome = document.getElementById('pubNome').value.trim();
         if (!nome) return alert("Por favor, digite seu nome primeiro.");
         document.getElementById('areaInicial').style.display = 'none';
@@ -1144,9 +1179,15 @@
         return { nome, jogos: jogosFinais };
       },
 
+      bot: function() {
+        const el = document.getElementById('pubSite');
+        return !!(el && el.value.trim());
+      },
+
       limparFormulario: function() {
         jogosTemporarios = {};
         document.getElementById('pubNome').value = '';
+        const site = document.getElementById('pubSite'); if (site) site.value = '';
         document.querySelectorAll('.num-input').forEach(inp => { inp.value = ''; });
         ['areaJogos', 'areaRevisao', 'pixArea', 'mensagemSucesso'].forEach(id => {
           document.getElementById(id).style.display = 'none';
@@ -1154,6 +1195,7 @@
       },
 
       confirmarParticipante: async function() {
+        if (this.bot()) { this.limparFormulario(); return; }
         const p = this.jogosRevisao();
         if (!p) return alert("Erro interno: Jogo inválido detectado. Tente novamente.");
         const btn = document.getElementById('btnCadastrarOutra');
@@ -1179,6 +1221,7 @@
       },
 
       gerarPix: async function() {
+        if (this.bot()) { this.limparFormulario(); return; }
         const p = this.jogosRevisao();
         if (!p) return alert("Erro interno: Jogo inválido detectado. Tente novamente.");
         const btn = document.getElementById('btnGerarPix');
@@ -2755,10 +2798,13 @@
   APP.aplicarConfig = function() {
     const $ = id => document.getElementById(id);
     let title = CFG.nome + (CFG.sub ? ' - ' + CFG.sub : '');
-    if (AMBIENTE === 'dev' && !DEMO) title = '[DEV] ' + title;
+    if (AMBIENTE === 'dev' && !DEMO) title = (EMU ? '[DEV-EMULADOR] ' : '[DEV] ') + title;
     document.title = title;
     const aviso = document.getElementById('avisoDesenv');
-    if (aviso) aviso.style.display = (AMBIENTE === 'dev' && !DEMO) ? 'block' : 'none';
+    if (aviso) {
+      aviso.style.display = (AMBIENTE === 'dev' && !DEMO) ? 'block' : 'none';
+      if (EMU) aviso.textContent = '🧪 EMULADOR LOCAL — auth :9099 · database :9000';
+    }
     const va = $('versaoApp'); if (va) va.textContent = CONFIG.versao;
     const vadm = $('versaoAdmin'); if (vadm) vadm.textContent = CONFIG.versao;
     $('pubTitulo').textContent = '🍀 ' + CFG.nome;

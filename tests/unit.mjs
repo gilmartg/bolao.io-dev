@@ -198,6 +198,19 @@ test('csvPendentes: só devedores, ordenado e escapado', () => {
   assert.match(linhas[2], /^"Maria";"MAR234";"0,00";"20,00"$/);
 });
 
+test('usarEmulador: só em dev, localhost, com ?emulator e sem ?demo', () => {
+  assert.equal(P.usarEmulador('localhost', true, false, 'dev'), true);
+  assert.equal(P.usarEmulador('127.0.0.1', true, false, 'dev'), true);
+  assert.equal(P.usarEmulador('[::1]', true, false, 'dev'), true);
+  assert.equal(P.usarEmulador('LOCALHOST', true, false, 'dev'), true);
+  assert.equal(P.usarEmulador('localhost', false, false, 'dev'), false);
+  assert.equal(P.usarEmulador('localhost', true, true, 'dev'), false);
+  assert.equal(P.usarEmulador('localhost', true, false, 'prod'), false);
+  assert.equal(P.usarEmulador('bolao-io-dev.gilmar-torquato.workers.dev', true, false, 'dev'), false);
+  assert.equal(P.usarEmulador('gilmartg.github.io', true, false, 'dev'), false);
+  assert.equal(P.usarEmulador('', true, false, 'dev'), false);
+});
+
 test('conciliarLotes: casa valor único e marca ambíguo', () => {
   const lotes = [
     { id: 'a', cents: 4072, nomes: ['A'] },

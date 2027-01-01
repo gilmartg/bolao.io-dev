@@ -8,7 +8,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
   page.on('dialog', (d) => d.accept());
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.8.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.9.0-dev');
 
   // Simula um cadastro antigo: remove o código do João e a consulta dele.
   await page.evaluate(() => {
@@ -19,7 +19,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
     localStorage.setItem(KEY, JSON.stringify(t));
   });
   await page.goto('/index.html?demo=1');
-  await expect(page.locator('#versaoApp')).toHaveText('1.8.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.9.0-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
@@ -67,6 +67,30 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
   expect(erros).toEqual([]);
 });
 
+test('cadastro publico ignora bot que preenche o campo armadilha', async ({ page }) => {
+  const erros = [];
+  page.on('console', (msg) => { if (msg.type() === 'error') erros.push(msg.text()); });
+  page.on('pageerror', (err) => erros.push(String(err)));
+  page.on('dialog', (d) => d.accept());
+
+  await page.goto('/index.html?demo=reset');
+  await expect(page.locator('#versaoApp')).toHaveText('1.9.0-dev');
+  // O campo armadilha fica fora da tela para pessoas, mas bots costumam preenchê-lo.
+  await page.locator('#pubNome').fill('Robo Teste');
+  await page.evaluate(() => { document.getElementById('pubSite').value = 'http://spam.example'; });
+  await page.getByRole('button', { name: 'Cadastrar Jogos' }).click();
+  await expect(page.locator('#areaJogos')).toBeHidden();
+  const parts = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('bolao_demo_db_v1')).bolao.participantes).length);
+  expect(parts).toBe(4);
+
+  // Sem preencher a armadilha, o fluxo normal abre os jogos.
+  await page.locator('#pubNome').fill('Pessoa Normal');
+  await page.getByRole('button', { name: 'Cadastrar Jogos' }).click();
+  await expect(page.locator('#areaJogos')).toBeVisible();
+
+  expect(erros).toEqual([]);
+});
+
 test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', async ({ page, context }) => {
   const erros = [];
   page.on('console', (msg) => { if (msg.type() === 'error') erros.push(msg.text()); });
@@ -75,7 +99,7 @@ test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', as
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.8.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.9.0-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
