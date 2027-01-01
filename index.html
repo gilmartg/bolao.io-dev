@@ -318,12 +318,6 @@
       </div>
     </div>
 
-    <div class="tab" id="tab-intel">
-      <h2>🧠 Inteligência</h2>
-      <p style="font-size:0.7rem; color:#94a3b8;">Área em desenvolvimento. Indicadores e análises dos dados do bolão.</p>
-      <div id="intelConteudo">Carregando...</div>
-    </div>
-    
     <div class="card" style="border-color: #f59e0b;">
       <h2>🔐 Área Segura</h2>
       <p style="font-size:0.8rem; color:#94a3b8; margin-bottom:10px;">Sincroniza os dados financeiros públicos para o nó protegido `bolaoAdmin`.</p>
@@ -374,6 +368,12 @@
       <h2>🧾 Histórico de Movimentações</h2>
       <div id="finHist"></div>
     </div>
+  </div>
+
+  <div class="tab" id="tab-intel">
+    <h2>🧠 Inteligência</h2>
+    <p style="font-size:0.7rem; color:#94a3b8;">Área em desenvolvimento. Indicadores e análises dos dados do bolão.</p>
+    <div id="intelConteudo">Carregando...</div>
   </div>
 
   <div class="tabbar">
@@ -728,30 +728,17 @@
 
   function ouvirDados() {
     if (typeof pararDados === 'function') pararDados();
-    // Em modo demo, usamos dados de teste do localStorage
-    const DEMO = new URLSearchParams(location.search).has('demo');
-    if (DEMO) {
-      // Lemos os dados do demo-firebase.js que já estão no localStorage
-      const demoData = JSON.parse(localStorage.getItem('bolao_demo_db_v1') || 'null');
-      if (demoData && demoData.bolao) {
-        estado.participantes = demoData.bolao.participantes || {};
-        estado.caixa = demoData.bolao.caixa || {};
-        estado.custoJogos = demoData.bolao.custoJogos || 0;
-      }
-      estado.config = demoData.config || null;
-    } else {
-      // Modo normal: leitura do Firebase real
-      pararDados = onValue(ref(db, caminho()), (snap) => {
-        try {
-          const data = objetoPlano(snap.val());
-          estado.participantes = objetoPlano(data.participantes);
-          estado.caixa = objetoPlano(data.caixa);
-          estado.custoJogos = Number(data.custoJogos) || 0;
-          estado.config = (data.config && typeof data.config === 'object' && !Array.isArray(data.config)) ? data.config : null;
-        } catch (error) { console.error(error); }
-      }, (erro) => alert('Não consegui ler os dados do bolão: ' + erro.message));
-    }
-    if (isAdmin) APP.admin.renderizar();
+    estado = { participantes: {}, caixa: {}, custoJogos: 0, config: null };
+    pararDados = onValue(ref(db, caminho()), (snap) => {
+      try {
+        const data = objetoPlano(snap.val());
+        estado.participantes = objetoPlano(data.participantes);
+        estado.caixa = objetoPlano(data.caixa);
+        estado.custoJogos = Number(data.custoJogos) || 0;
+        estado.config = (data.config && typeof data.config === 'object' && !Array.isArray(data.config)) ? data.config : null;
+        if (isAdmin) APP.admin.renderizar();
+      } catch (error) { console.error(error); }
+    }, (erro) => alert('Não consegui ler os dados do bolão: ' + erro.message));
   }
 
   function pararAdmin() {
@@ -2452,6 +2439,7 @@
 
       verificarAlertas: function() {
         const alerts = [];
+        const esc = APP.utils.esc, brl = APP.utils.brl;
         const cota = CFG.valorCota;
         const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
 
@@ -2502,6 +2490,7 @@
       exibirAlertasSistema: function(alerts) {
         const el = document.getElementById('alertasSistema');
         if (!el) return;
+        const esc = APP.utils.esc;
 
         if (alerts.length === 0) {
           el.innerHTML = '<p>✅ Nenhum alerta ativo</p>';
@@ -2513,8 +2502,8 @@
         html += '<ul>';
         alerts.forEach(a => {
           html += '<li style="margin-bottom:8px; color:' + (a.gravidade === 'alta' ? '#fbbf24' : '#f2c94c') + '">';
-          html += '<strong>' + a.titulo + '</strong>: ' + a.descricao;
-          html += '<div style="font-size:0.65rem; opacity:0.8; margin-top:4px;">Ação: ' + a.acao + '</div>';
+          html += '<strong>' + esc(a.titulo) + '</strong>: ' + esc(a.descricao);
+          html += '<div style="font-size:0.65rem; opacity:0.8; margin-top:4px;">Ação: ' + esc(a.acao) + '</div>';
           html += '</li>';
         });
         html += '</ul>';
@@ -2604,7 +2593,7 @@
           html += '<ul>';
           alertsMap.forEach(a => {
             const gravidadeColor = a.gravidade === 'alta' ? '#fbbf24' : '#f2c94c';
-            html += '<li style="color:' + gravidadeColor + '"><strong>' + a.titulo + '</strong>: ' + a.descricao + '</li>';
+            html += '<li style="color:' + gravidadeColor + '"><strong>' + esc(a.titulo) + '</strong>: ' + esc(a.descricao) + '</li>';
           });
           html += '</ul>';
         } else {
