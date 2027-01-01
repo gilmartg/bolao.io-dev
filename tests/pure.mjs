@@ -19,7 +19,8 @@ vm.runInContext(`${bloco[1]}
   gerarCodigo, centsDe, brlCents, consultaDe, codigoValido, codigoUnico,
   linkConsulta, mensagemCodigo, codigosDeParticipantes,
   calcularRateio, extrairValores, agruparLotes, conciliarLotes,
-  csvEscape, indicadoresBolao, resumoCaixa, lembreteDevedores, csvPendentes
+  csvEscape, indicadoresBolao, resumoCaixa, lembreteDevedores, csvPendentes,
+  usarEmulador
 };`, contexto);
 
 export default vm.runInContext('__pure', contexto);
