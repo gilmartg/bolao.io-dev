@@ -398,41 +398,6 @@
 
   const AMBIENTE = 'dev';
 
-  // Inicializar APP.global antes de qualquer coisa para evitar erros de "brl is not defined"
-  window.APP = {
-    utils: {
-      brl: (v) => 'R$ ' + (Number(v)||0).toFixed(2).replace('.', ','),
-      esc: (s) => {
-        if (s === null || s === undefined) return '';
-        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;").replace(/`/g, "&#x60;");
-      },
-      parseMoedaBR: (str) => {
-        if (typeof str === 'number') return str;
-        if (!str) return 0;
-        let clean = String(str).replace(/R\$\s?/g, '').replace(/\./g, '').replace(',', '.');
-        const num = parseFloat(clean);
-        return isNaN(num) ? 0 : num;
-      },
-      pixCodigo: (valor) => {
-        const v = Number(valor) || CFG.valorCota;
-        if (CFG.pixChave && CFG.pixNome && CFG.pixCidade) return montarPix({ chave: CFG.pixChave, nome: CFG.pixNome, cidade: CFG.pixCidade, valor: v });
-        return BID === 'principal' && v === 20 ? CONFIG.pixCopiaCola : '';
-      },
-      copiarPix: () => { const c = pixCodigo(VALOR_PIX_ATUAL || CFG.valorCota); if (c) navigator.clipboard.writeText(c).then(() => alert("PIX copiado!")).catch(() => alert("Selecione o código PIX e copie manualmente.")); },
-      csvEscape: (str) => {
-        if (str === null || str === undefined) return '""';
-        let s = String(str);
-        if (/^[=+\-@]/.test(s.trim())) {
-          s = "'" + s;
-        }
-        return '"' + s.replace(/"/g, '""') + '"';
-      },
-      validarJogoCompleto: (jogoStr) => jogoValido(jogoStr)
-    },
-    publico: {},
-    admin: {}
-  };
-
   const CONFIG = {
     firebase: {
       apiKey: "AIzaSyBd6HByBm8ZS8o9t_IrzFV_eSWWqLKPOqY",
@@ -445,7 +410,7 @@
     },
     pixCopiaCola: "00020126360014br.gov.bcb.pix0114+5511953326997520400005303986540520.005802BR5921GILMAR TORQUATO GOMES6009Sao Paulo62210517daqr735456801956963042671",
     valorCota: 20.00,
-    versao: "1.6.0-dev",
+    versao: "1.7.0-dev",
     ntfyTopic: ''  // tópico do nfy.sh (preenchido pelo admin); vazio = desabilitado
   };
 
@@ -2308,37 +2273,6 @@
         reader.readAsText(file);
       },
 
-      renderizarInteligencia: function() {
-        if (!isAdmin) return;
-        const el = document.getElementById('intelConteudo');
-        if (!el) return;
-        const cota = CFG.valorCota, esc = APP.utils.esc, brl = APP.utils.brl;
-        const parts = Object.entries(estado.participantes).map(([id, p]) => ({ id, ...p, pago: Number(p.pago) || 0 }));
-        const tot = parts.length;
-        const arr = parts.reduce((s, p) => s + p.pago, 0);
-        const falta = tot * cota - arr;
-        const custo = Number(estado.custoJogos) || 0;
-        const saldo = arr - custo;
-        const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
-
-        let html = '<div class="card"><h3>Visão Geral</h3>';
-        html += '<p>Participantes: ' + tot + '</p>';
-        html += '<p>Total arrecadado: ' + brl(arr) + '</p>';
-        html += '<p>Total pendente: ' + brl(falta > 0 ? falta : 0) + '</p>';
-        html += '<p>Saldo: ' + brl(saldo) + ' <span class="' + (saldo < 0 ? 'neg' : 'pos') + '"></span></p>';
-        html += '</div>';
-
-        html += '<div class="card"><h3>Alertas</h3>';
-        const dup = this.duplicados();
-        const nDup = Object.keys(dup).length;
-        html += nDup ? '<p><span style="color:#fbbf24;">⚠️ ' + nDup + ' cadastros com nome repetido</span></p>' : '';
-        const devedores = parts.filter(p => cota - p.pago > 0).sort(porNome);
-        html += devedores.length ? '<p>Participantes devendo: ' + devedores.length + '</p>' : '';
-        html += '</div>';
-
-        el.innerHTML = html;
-      },
-
       // ============================
       // MOTOR DE AUTOMACOES
       // ============================
@@ -2421,7 +2355,8 @@
 
       registrarResultadoAutomacao: function(nome, resultado) {
         // Registrar em sessionStorage para histórico
-        let historico = JSON.parse(sessionStorage.getItem('automacao_historico_') || '[]');
+        const chaveHistorico = 'automacao_historico_' + BID;
+        let historico = JSON.parse(sessionStorage.getItem(chaveHistorico) || '[]');
         historico.push({
           nome: nome,
           resultado: resultado,
@@ -2429,7 +2364,7 @@
         });
         // Manter apenas os ultimos 20 registros
         historico = historico.slice(-20);
-        sessionStorage.setItem('automacao_historico_', JSON.stringify(historico));
+        sessionStorage.setItem(chaveHistorico, JSON.stringify(historico));
         return resultado;
       },
 
@@ -2451,7 +2386,8 @@
             gravidade: semJogos.length > 3 ? 'alta' : 'media',
             titulo: '⚠️ Jogos Inválidos',
             descricao: semJogos.length + ' participante(s) sem jogo(s) válido(s)',
-            acao: 'Revisar cadastros'
+            acao: 'Ver sem jogos',
+            filtro: 'semjogos'
           });
         }
 
@@ -2465,7 +2401,8 @@
             gravidade: nDup > 5 ? 'alta' : 'media',
             titulo: '⚠️ Jogos Repetidos',
             descricao: nDup + ' cadastros com nome repetido' + (nIguais ? ' (' + nIguais + ' com jogos idênticos)' : ''),
-            acao: 'Revisar cadastros'
+            acao: 'Ver duplicados',
+            filtro: 'duplicados'
           });
         }
 
@@ -2478,81 +2415,25 @@
             gravidade: 'alta',
             titulo: '⚠️ Caixa Desbalanceado',
             descricao: 'Faltam receber ' + brl(falta) + ' (' + Math.round((falta / (parts.length * cota)) * 100) + '% não conciliado)',
-            acao: 'Conciliar pagamentos'
+            acao: 'Ver devedores',
+            filtro: 'devendo'
           });
         }
 
-        // Exibir alertas na área Inteligência
-        this.exibirAlertasSistema(alerts);
         return alerts;
       },
 
-      exibirAlertasSistema: function(alerts) {
-        const el = document.getElementById('alertasSistema');
-        if (!el) return;
-        const esc = APP.utils.esc;
-
-        if (alerts.length === 0) {
-          el.innerHTML = '<p>✅ Nenhum alerta ativo</p>';
-          return;
-        }
-
-        let html = '<div class="card"><h3>🔔 Alertas do Sistema</h3>';
-        html += '<p>' + alerts.length + ' alerta(s) ativo(s)</p>';
-        html += '<ul>';
-        alerts.forEach(a => {
-          html += '<li style="margin-bottom:8px; color:' + (a.gravidade === 'alta' ? '#fbbf24' : '#f2c94c') + '">';
-          html += '<strong>' + esc(a.titulo) + '</strong>: ' + esc(a.descricao);
-          html += '<div style="font-size:0.65rem; opacity:0.8; margin-top:4px;">Ação: ' + esc(a.acao) + '</div>';
-          html += '</li>';
-        });
-        html += '</ul>';
-        html += '</div>';
-        el.innerHTML = html;
+      acaoAlerta: function(destino) {
+        if (!isAdmin) return;
+        const filtros = ['devendo', 'duplicados', 'semjogos'];
+        if (!filtros.includes(destino)) return;
+        this.mudarTab('part', document.querySelector('.tabbar button[data-tab="part"]'));
+        const sel = document.getElementById('filtro');
+        if (sel) { sel.value = destino; this.filtroMudou(); }
       },
 
       // ============================
-      // RENDERIZAR ALERTAS NA ÁREA INTELIGÊNCIA
-      // ============================
-
-      renderizarAlertas: function() {
-        this.verificarAlertas();
-        // Adicionar à área de inteligência
-        const el = document.getElementById('intelConteudo');
-        if (!el) return;
-
-        // Juntar com o conteúdo existente
-        const htmlExistente = el.innerHTML;
-        el.innerHTML = '<div class="card"><h3>🔔 Alertas do Sistema</h3>' +
-          (this.verificarAlertas().length > 0 ? '<ul>' + this.verificarAlertas().map(a => '<li>' + a.titulo + ': ' + a.descricao + '</li>').join('') : '') +
-          '</div>' + htmlExistente;
-      },
-
-      // ============================
-      // RENDERIZAR MOTOR DE AUTOMAÇÕES
-      // ============================
-
-      renderizarAutomacoes: function() {
-        const automacoes = this.obterAutomacoes();
-        const el = document.getElementById('automacoesSistema');
-        if (!el) return;
-
-        if (automacoes.length === 0) {
-          el.innerHTML = '<p>Nenhuma automação configurada</p>';
-          return;
-        }
-
-        let html = '<div class="card"><h3>⚙️ Automações</h3>';
-        automacoes.forEach(a => {
-          const podeExecutar = a.condicao() ? '✅' : '❌';
-          html += '<p>' + podeExecutar + ' ' + a.nome + ' (' + a.categoria + ') - ' + a.descricao + '</p>';
-        });
-        html += '</div>';
-        el.innerHTML = html;
-      },
-
-      // ============================
-      // RENDERIZAR NOVA ÁREA NO INTELIGÊNCIA
+      // RENDERIZAR ÁREA INTELIGÊNCIA
       // ============================
 
       renderizarInteligencia: function() {
@@ -2567,7 +2448,6 @@
         const falta = tot * cota - arr;
         const custo = Number(estado.custoJogos) || 0;
         const saldo = arr - custo;
-        const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
 
         let html = '';
 
@@ -2582,18 +2462,17 @@
         html += '</div></div>';
 
         // Alertas
-        this.verificarAlertas();
-        this.exibirAlertasSistema(this.verificarAlertas());
-
+        const alerts = this.verificarAlertas();
         html += '<div class="card" style="margin-top:8px; border-color:#f59e0b;">';
         html += '<div class="card-header"><h3><span class="icon">🔔</span> Alertas</h3></div>';
         html += '<div class="card-content">';
-        const alertsMap = this.verificarAlertas();
-        if (alertsMap.length > 0) {
+        if (alerts.length > 0) {
           html += '<ul>';
-          alertsMap.forEach(a => {
+          alerts.forEach(a => {
             const gravidadeColor = a.gravidade === 'alta' ? '#fbbf24' : '#f2c94c';
-            html += '<li style="color:' + gravidadeColor + '"><strong>' + esc(a.titulo) + '</strong>: ' + esc(a.descricao) + '</li>';
+            html += '<li style="color:' + gravidadeColor + '"><strong>' + esc(a.titulo) + '</strong>: ' + esc(a.descricao);
+            if (a.filtro) html += ' <button class="sm sec" data-acao-alerta="' + esc(a.filtro) + '" onclick="APP.admin.acaoAlerta(this.dataset.acaoAlerta)">' + esc(a.acao) + '</button>';
+            html += '</li>';
           });
           html += '</ul>';
         } else {
@@ -2609,7 +2488,7 @@
         html += '<p>Automações verificadas automaticamente ao carregar o painel</p>';
         automacoes.forEach(a => {
           const status = a.condicao() ? '✅ Ativo' : '❌ Inativo';
-          html += '<p>' + a.nome + ': ' + status + ' (' + a.categoria + ')</p>';
+          html += '<p>' + esc(a.nome) + ': ' + status + ' (' + esc(a.categoria) + ')</p>';
         });
         html += '</div></div>';
 

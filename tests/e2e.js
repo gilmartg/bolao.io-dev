@@ -8,7 +8,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
   page.on('dialog', (d) => d.accept());
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.6.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.7.0-dev');
 
   // Simula um cadastro antigo: remove o código do João e a consulta dele.
   await page.evaluate(() => {
@@ -19,7 +19,7 @@ test('cadastro antigo ganha código e admin copia a mensagem', async ({ page, co
     localStorage.setItem(KEY, JSON.stringify(t));
   });
   await page.goto('/index.html?demo=1');
-  await expect(page.locator('#versaoApp')).toHaveText('1.6.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.7.0-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
@@ -74,7 +74,7 @@ test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', as
   page.on('dialog', (d) => d.accept());
 
   await page.goto('/index.html?demo=reset');
-  await expect(page.locator('#versaoApp')).toHaveText('1.6.0-dev');
+  await expect(page.locator('#versaoApp')).toHaveText('1.7.0-dev');
 
   await page.locator('#publicFooter').getByText('Área do Administrador').click();
   await page.fill('#adminEmail', 'demo@teste.com');
@@ -88,6 +88,13 @@ test('area Inteligencia carrega visao geral, alertas e automacoes sem erros', as
   await expect(page.locator('#intelConteudo')).toContainText('Participantes: 4');
   await expect(page.locator('#intelConteudo')).toContainText('Alertas');
   await expect(page.locator('#intelConteudo')).toContainText('Automações');
+
+  // Alerta acionável: "Ver devedores" leva para Pessoas já filtrado.
+  await page.locator('#intelConteudo').getByRole('button', { name: 'Ver devedores' }).click();
+  await expect(page.locator('#tab-part')).toBeVisible();
+  await expect(page.locator('#filtro')).toHaveValue('devendo');
+  await expect(page.locator('#listaPart')).toContainText('Carlos Dias');
+  await expect(page.locator('#listaPart')).not.toContainText('Ana Souza');
 
   expect(erros).toEqual([]);
 });
