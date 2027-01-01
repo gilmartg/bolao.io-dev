@@ -418,14 +418,14 @@
         if (CFG.pixChave && CFG.pixNome && CFG.pixCidade) return montarPix({ chave: CFG.pixChave, nome: CFG.pixNome, cidade: CFG.pixCidade, valor: v });
         return BID === 'principal' && v === 20 ? CONFIG.pixCopiaCola : '';
       },
-      copiarPix: () => { const c = APP.utils.pixCodigo(VALOR_PIX_ATUAL || CFG.valorCota); if (c) navigator.clipboard.writeText(c).then(() => alert("PIX copiado!")).catch(() => alert("Selecione o código PIX e copie manualmente.")); },
+      copiarPix: () => { const c = pixCodigo(VALOR_PIX_ATUAL || CFG.valorCota); if (c) navigator.clipboard.writeText(c).then(() => alert("PIX copiado!")).catch(() => alert("Selecione o código PIX e copie manualmente.")); },
       csvEscape: (str) => {
         if (str === null || str === undefined) return '""';
         let s = String(str);
         if (/^[=+\-@]/.test(s.trim())) {
           s = "'" + s;
         }
-        return '"' + s.replace(/"/g, """) + '"';
+        return '"' + s.replace(/"/g, '""') + '"';
       },
       validarJogoCompleto: (jogoStr) => jogoValido(jogoStr)
     },
@@ -784,7 +784,7 @@
         if (CFG.pixChave && CFG.pixNome && CFG.pixCidade) return montarPix({ chave: CFG.pixChave, nome: CFG.pixNome, cidade: CFG.pixCidade, valor: v });
         return BID === 'principal' && v === 20 ? CONFIG.pixCopiaCola : '';
       },
-      copiarPix: () => { const c = APP.utils.pixCodigo(VALOR_PIX_ATUAL || CFG.valorCota); if (c) navigator.clipboard.writeText(c).then(() => alert("PIX copiado!")).catch(() => alert("Selecione o código PIX e copie manualmente.")); },
+      copiarPix: () => { const c = pixCodigo(VALOR_PIX_ATUAL || CFG.valorCota); if (c) navigator.clipboard.writeText(c).then(() => alert("PIX copiado!")).catch(() => alert("Selecione o código PIX e copie manualmente.")); },
       
       csvEscape: (str) => {
         if (str === null || str === undefined) return '""';
